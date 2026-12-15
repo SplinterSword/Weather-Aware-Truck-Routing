@@ -7,8 +7,8 @@ the checkpoint ETAs, fetches hourly weather from Open-Meteo, applies the PDF
 wind/rain/snow and load risk rules, aggregates risk miles and recommends a
 route using the PDF priority order. Responses follow the locked frontend
 contract (`frontend/src/features/routing/types.ts`). The 0–48 h corridor
-forecast heatmap (`forecast.cells`) is the remaining slice and is currently
-empty.
+forecast heatmap is included: `forecast.cells` carries hour-major corridor
+cells (hours 0–48, intensity, risk) sampled along the recommended route.
 
 ## Setup
 

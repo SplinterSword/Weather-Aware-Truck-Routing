@@ -6,6 +6,7 @@ from ..clients.errors import LocationNotFound
 from ..clients.graphhopper import GraphHopperClient, RouteCandidate
 from ..clients.open_meteo import OpenMeteoClient, WeatherSample
 from ..schemas import RouteRequestSchema
+from .forecast import build_forecast
 from .recommendation import recommend
 from .risk import assess
 from .sampling import SampledPoint, sample_checkpoints
@@ -100,6 +101,14 @@ def plan_trip(
         for route_id, candidate in zip(ROUTE_IDS, candidates)
     ]
     recommended_id, recommendation_reason = recommend(routes)
+    recommended_route = next(route for route in routes if route["id"] == recommended_id)
+    forecast = build_forecast(
+        recommended_route["geometry"],
+        recommended_route["summary"]["distance_mi"],
+        payload.departure_at,
+        payload.load_weight_lb,
+        weather_client,
+    )
 
     return {
         "request_id": str(uuid.uuid4()),
@@ -118,5 +127,5 @@ def plan_trip(
         "recommended_route_id": recommended_id,
         "recommendation_reason": recommendation_reason,
         "routes": routes,
-        "forecast": {"cells": []},
+        "forecast": forecast,
     }

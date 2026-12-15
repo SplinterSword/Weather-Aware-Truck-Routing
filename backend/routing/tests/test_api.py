@@ -1,6 +1,7 @@
 """Contract tests for POST /api/routes (external clients mocked)."""
 
 import json
+from collections import Counter
 from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
@@ -149,7 +150,25 @@ class RoutesEndpointTests(TestCase):
             {"wind_mph": 10.0, "rain_in_hr": 0.0, "snow_in_hr": 0.0},
         )
         self.assertEqual(checkpoint["risk"], "low")
-        self.assertEqual(body["forecast"], {"cells": []})
+
+        forecast = body["forecast"]["cells"]
+        self.assertGreater(len(forecast), 0)
+        per_hour = Counter(cell["hour"] for cell in forecast)
+        self.assertEqual(set(per_hour), set(range(49)))
+        self.assertEqual(len(set(per_hour.values())), 1)
+        for cell in forecast:
+            self.assertEqual(set(cell), {"hour", "lng", "lat", "intensity", "risk"})
+            self.assertGreaterEqual(cell["intensity"], 0.0)
+            self.assertLessEqual(cell["intensity"], 1.0)
+
+        # The corridor follows the recommended route's endpoints.
+        hour_zero = [cell for cell in forecast if cell["hour"] == 0]
+        self.assertEqual(
+            [hour_zero[0]["lng"], hour_zero[0]["lat"]], [-87.6298, 41.8781]
+        )
+        self.assertEqual(
+            [hour_zero[-1]["lng"], hour_zero[-1]["lat"]], [-96.797, 32.7767]
+        )
 
     def test_weather_flows_into_risk_and_summary(self):
         weather = weather_client(
@@ -163,6 +182,9 @@ class RoutesEndpointTests(TestCase):
         self.assertEqual(checkpoint["reason"], "Wind 60 mph")
         self.assertEqual(
             body["routes"][0]["summary"]["risk_miles"]["no_travel"], 900.0
+        )
+        self.assertEqual(
+            {cell["risk"] for cell in body["forecast"]["cells"]}, {"no_travel"}
         )
 
     def test_success_without_csrf_token(self):
