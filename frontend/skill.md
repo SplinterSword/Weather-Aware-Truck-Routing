@@ -133,7 +133,7 @@ frontend/
             └── components/
                 ├── RouteRequestPage.tsx
                 ├── RouteResultsPage.tsx
-                ├── FloatingPanel.tsx    # reusable animated closable overlay panel
+                ├── FloatingPanel.tsx    # reusable animated, draggable closable overlay panel
                 ├── MapLayerControl.tsx  # grouped Routes/Checkpoints/Heatmap switches
                 ├── RouteCard.tsx
                 ├── CheckpointList.tsx
@@ -186,9 +186,17 @@ frontend/
   under the forecast slider.
 - **`src/features/routing/components/FloatingPanel.tsx`** — reusable map-style overlay: title,
   close button, position class (`top-left`, `top-center`, `right`, `bottom-center`) and a
-  scrollable body using the shared `no-scrollbar` utility. The outer element is
-  `motion.create(Box)` with direction-aware `initial`/`animate`/`exit` (opacity + slide + scale,
-  180 ms ease-out).
+  scrollable body using the shared `no-scrollbar` utility. The outer element carries the CSS
+  position plus a persisted drag offset (`transform`), captured once on mount; the inner element
+  is `motion.create(Box)` with direction-aware enter (`initial`/`animate`, 180 ms ease-out),
+  opacity/scale exit, and dragging: `drag` + `useDragControls()` with `dragListener={false}`
+  (drag starts only from the header via `onPointerDown`), `dragConstraints` = the map stage,
+  `dragElastic={0.15}`, `dragMomentum={false}`. The settled motion values (`x`/`y` via
+  `useMotionValue`, reported after a 150 ms debounce once dragging has occurred — never raw
+  pointer deltas, which would reopen off-screen after an extreme drag) are stored per panel
+  by `RouteResultsPage` so close/reopen restores the position; the header also brings the
+  panel to front (`active` → z-index 30). Do not put `x/y` in `exit` —
+  it would snap a dragged panel home while fading.
 - **`src/features/routing/components/MapLayerControl.tsx`** — grouped bottom-left switches for
   the Routes / Checkpoints / Heatmap map layers (with On/Off indicators). Distinct from the
   panel open/close toggles; `RouteResultsPage` owns the visibility state.
@@ -268,13 +276,18 @@ bun run lint         # eslint .
   the frontend does not recompute risk (backend owns the rules).
 - **Google-Maps-style overlays (user-directed):** the results page is a full-bleed map; all
   UI is in four closable floating panels. Closed panels reappear as labeled toggle buttons
-  stacked at the **top left**, above the routes panel. Panels are positioned by
+  in a single **top-left row** (never wraps; the row scrolls horizontally with hidden
+  scrollbars on narrow screens), above the routes panel. Panels are positioned by
   `floating-panel--*` classes in `App.css`. Centered panels use `left: 0; right: 0;
-  margin-inline: auto` (not `translateX(-50%)`) so Framer Motion owns the transform.
+  margin-inline: auto` (not `translateX(-50%)`) so Framer Motion owns the transform. Panels are
+  **draggable by their header** (grab cursor, constrained to the map stage); positions persist
+  per panel across close/reopen for the lifetime of the results page, and the dragged panel
+  comes to the front. The Map layers control and Fit button are intentionally not draggable.
 - **Framer Motion:** panels fade/slide/scale in and out via `AnimatePresence` (stable keys per
   panel); toggle buttons fade/slide in on close and have hover/tap scale feedback. Keep
   `initial`/`animate`/`exit` on `FloatingPanel` so exit animations run.
-- **Theme-aware toggle buttons:** the top-left reopen buttons use Chakra semantic tokens
+- **Theme-aware toggle buttons:** the top-left reopen buttons (single nowrap row,
+  `.panel-toggles` in `App.css`, capped at stage width with `overflow-x: auto`) use Chakra semantic tokens
   (`bg="bg.panel"`, `color="fg"`, `borderColor="border"`, `boxShadow="sm"`, `_hover` →
   `bg.subtle`) so they match the floating panels and follow light/dark mode automatically.
   Avoid fixed color palettes (e.g. `colorPalette="gray"`) here — they do not track the theme.

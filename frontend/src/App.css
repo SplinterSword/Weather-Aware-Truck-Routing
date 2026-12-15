@@ -102,11 +102,19 @@
 .floating-panel__header {
   padding: 0.55rem 0.75rem;
   border-bottom-width: 1px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.floating-panel__header:active {
+  cursor: grabbing;
 }
 
 .floating-panel__body {
   padding: 0.85rem;
   overflow-y: auto;
+  touch-action: pan-y;
 }
 
 .floating-panel--top-left .floating-panel__body {
@@ -123,7 +131,12 @@
   left: 1rem;
   right: auto;
   z-index: 20;
-  max-width: 22rem;
+  max-width: calc(100% - 2rem);
+  overflow-x: auto;
+}
+
+.panel-toggles > * {
+  flex-shrink: 0;
 }
 
 .checkpoint-list {
@@ -171,6 +184,7 @@
 
   .panel-toggles {
     max-width: calc(100vw - 2rem);
+    overflow-x: auto;
   }
 
   .fit-routes {

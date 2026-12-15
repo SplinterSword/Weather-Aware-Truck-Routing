@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Badge, Box, Button, Flex, Text } from '@chakra-ui/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router'
@@ -7,7 +7,7 @@ import { useRouteResults } from '../state/routeResultsContext'
 import { formatDuration, formatEta, RISK_COLORS, RISK_LABELS } from '../utils/format'
 import type { RiskLevel } from '../types'
 import { CheckpointList } from './CheckpointList'
-import { FloatingPanel } from './FloatingPanel'
+import { FloatingPanel, type PanelOffset } from './FloatingPanel'
 import { ForecastSlider } from './ForecastSlider'
 import { MapLayerControl, type MapLayerId, type MapLayerVisibility } from './MapLayerControl'
 import { RouteCard } from './RouteCard'
@@ -80,6 +80,14 @@ export function RouteResultsPage() {
     checkpoints: true,
     heatmap: true,
   })
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const [panelOffsets, setPanelOffsets] = useState<Record<PanelId, PanelOffset>>({
+    recommendation: { x: 0, y: 0 },
+    routes: { x: 0, y: 0 },
+    checkpoints: { x: 0, y: 0 },
+    forecast: { x: 0, y: 0 },
+  })
+  const [activePanel, setActivePanel] = useState<PanelId | null>(null)
 
   if (!response) return null
 
@@ -97,7 +105,7 @@ export function RouteResultsPage() {
 
   return (
     <Box className="results-page">
-      <Box className="map-stage">
+      <Box className="map-stage" ref={stageRef}>
         <RouteMap
           routes={response.routes}
           checkpoints={selectedRoute.sampling[interval]}
@@ -110,7 +118,7 @@ export function RouteResultsPage() {
 
         <MapLayerControl visibleLayers={visibleLayers} onToggle={toggleLayer} />
 
-        <Flex className="panel-toggles" gap="2" wrap="wrap" justify="start">
+        <Flex className="panel-toggles no-scrollbar" gap="2" wrap="nowrap" justify="start">
           <AnimatePresence initial={false} mode="popLayout">
             {(Object.keys(PANEL_LABELS) as PanelId[])
               .filter((id) => !openPanels[id])
@@ -145,6 +153,13 @@ export function RouteResultsPage() {
               title="Recommendation"
               position="top-center"
               onClose={() => setPanel('recommendation', false)}
+              constraintsRef={stageRef}
+              offset={panelOffsets.recommendation}
+              onDragEnd={(offset) =>
+                setPanelOffsets((current) => ({ ...current, recommendation: offset }))
+              }
+              active={activePanel === 'recommendation'}
+              onActivate={() => setActivePanel('recommendation')}
             >
               <Flex align="center" gap="2" wrap="wrap">
                 <Badge colorPalette="brand">Recommended</Badge>
@@ -163,6 +178,13 @@ export function RouteResultsPage() {
               title="Routes & sampling"
               position="top-left"
               onClose={() => setPanel('routes', false)}
+              constraintsRef={stageRef}
+              offset={panelOffsets.routes}
+              onDragEnd={(offset) =>
+                setPanelOffsets((current) => ({ ...current, routes: offset }))
+              }
+              active={activePanel === 'routes'}
+              onActivate={() => setActivePanel('routes')}
             >
               <Text fontSize="sm" color="fg.muted" mb="3">
                 {request?.origin} → {request?.destination} · departing{' '}
@@ -233,6 +255,13 @@ export function RouteResultsPage() {
               title={`${selectedRoute.label} checkpoints`}
               position="right"
               onClose={() => setPanel('checkpoints', false)}
+              constraintsRef={stageRef}
+              offset={panelOffsets.checkpoints}
+              onDragEnd={(offset) =>
+                setPanelOffsets((current) => ({ ...current, checkpoints: offset }))
+              }
+              active={activePanel === 'checkpoints'}
+              onActivate={() => setActivePanel('checkpoints')}
             >
               <CheckpointList checkpoints={selectedRoute.sampling[interval]} />
             </FloatingPanel>
@@ -244,6 +273,13 @@ export function RouteResultsPage() {
               title="Weather forecast heatmap"
               position="bottom-center"
               onClose={() => setPanel('forecast', false)}
+              constraintsRef={stageRef}
+              offset={panelOffsets.forecast}
+              onDragEnd={(offset) =>
+                setPanelOffsets((current) => ({ ...current, forecast: offset }))
+              }
+              active={activePanel === 'forecast'}
+              onActivate={() => setActivePanel('forecast')}
             >
               <ForecastSlider hour={hour} onChange={setHour} />
               <MapLegend />
