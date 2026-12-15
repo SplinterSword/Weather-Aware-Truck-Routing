@@ -78,7 +78,7 @@ section is only a summary. In short:
 | CORS | **django-cors-headers 4.9.0** | `CorsMiddleware` first in `MIDDLEWARE` |
 | Env/config management | **django-environ 0.14.0** | `config/settings.py` reads `backend/.env` (see `.env.example`) |
 | HTTP client | **requests 2.34.2** | `routing/clients/graphhopper.py` |
-| External APIs | GraphHopper (geocoding + directions); Open-Meteo planned for weather | `GRAPHHOPPER_API_KEY` in `.env` |
+| External APIs | GraphHopper (geocoding + directions); Open-Meteo (hourly weather client — no key, not yet wired into the endpoint) | `routing/clients/graphhopper.py`, `routing/clients/open_meteo.py` |
 | Testing | Django built-in `TestCase` (no pytest) | `routing/tests/` — 15 tests |
 | Lint/format | **None** | no Ruff/Black config in `pyproject.toml` |
 
@@ -117,17 +117,23 @@ backend/
 │   ├── clients/
 │   │   ├── __init__.py
 │   │   ├── errors.py        # LocationNotFound (400), UpstreamError (502)
-│   │   └── graphhopper.py   # geocode + directions (3 alternatives), unit conversion
+│   │   ├── graphhopper.py   # geocode + directions (3 alternatives), unit conversion
+│   │   └── open_meteo.py     # batched hourly wind/rain/snow at checkpoint hours (no key)
 │   ├── migrations/__init__.py
 │   ├── models.py            # empty — no persistence by design
 │   ├── schemas.py           # Ninja/Pydantic request+response schemas (locked contract)
 │   ├── services/
 │   │   ├── __init__.py
-│   │   └── plan.py          # orchestration: geocode -> directions -> contract response
+│   │   ├── plan.py          # orchestration: geocode -> directions -> contract response
+│   │   ├── risk.py          # PDF weather thresholds + load rules -> risk level/reason
+│   │   └── sampling.py      # checkpoint placement at 10/25/50 mi + proportional ETAs (pure)
 │   └── tests/
 │       ├── __init__.py
 │       ├── test_api.py                  # endpoint contract/error tests (client mocked)
-│       └── test_graphhopper_client.py   # geocode/directions mapping tests (fake session)
+│       ├── test_graphhopper_client.py   # geocode/directions mapping tests (fake session)
+│       ├── test_open_meteo.py           # weather batching/units/cache tests (fake session)
+│       ├── test_risk.py                 # threshold/load-rule boundary tests (pure)
+│       └── test_sampling.py             # checkpoint/ETA interpolation tests (pure)
 └── src/
     └── backend/
         └── __init__.py      # uv package stub with main() (see §9)
@@ -408,6 +414,12 @@ This is easy to trip over — read carefully.
     (thousands of points); consider simplification in the weather/UI-performance slice.
 12. **`.env` syntax:** django-environ rejects lines with spaces around `=`
     ("Invalid line" warning at startup) — always write `KEY=value`.
+13. **Open-Meteo units (verified live):** with `wind_speed_unit=mph` and
+    `precipitation_unit=inch`, `rain`/`showers` are inches and **`snowfall` is already
+    in inches** (0.28 cm -> 0.11 in), despite the docs describing it as centimeters.
+    Multi-coordinate requests return a JSON **list** in request order; single
+    coordinates return an object. The client batches 50 coordinates per request and
+    caches by (rounded coordinate, UTC hour) for the lifetime of the instance.
 
 ---
 
