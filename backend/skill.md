@@ -74,7 +74,7 @@ section is only a summary. In short:
 | Web framework | **Django ≥ 6.1.4** | `pyproject.toml` dependency `django>=6.1.4`; `settings.py` docstring says generated with Django 6.1.4 |
 | Database | **SQLite** | `DATABASES["default"]["ENGINE"] = "django.db.backends.sqlite3"`, `NAME = BASE_DIR / "db.sqlite3"` |
 | ASGI/WSGI | Both generated | `config/asgi.py`, `config/wsgi.py` |
-| App server | None configured (use Django dev server / `runserver`) | no Gunicorn/Uvicorn dependency |
+| App server | **Gunicorn 27** (WSGI, used by the Docker image) | `gunicorn` dependency; `backend/Dockerfile` CMD |
 | API framework | **Django Ninja ≥1.8** (`django-ninja==1.8.0` installed) | `config/api.py` (`NinjaAPI`), `routing/api.py` (router) |
 | CORS | **django-cors-headers 4.9.0** | `CorsMiddleware` first in `MIDDLEWARE` |
 | Env/config management | **django-environ 0.14.0** | `config/settings.py` reads `backend/.env` (see `.env.example`) |
@@ -297,6 +297,7 @@ dependencies = [
     "django-cors-headers",
     "django-environ",
     "django-ninja",
+    "gunicorn",
     "requests",
 ]
 
@@ -314,7 +315,6 @@ requests. **Not installed (NOT YET IMPLEMENTED):**
 - A production DB driver (e.g. `psycopg[binary]`) — SQLite only; no models exist yet.
 - `pytest` — tests use Django's built-in `TestCase`.
 - `ruff` / `black` / `mypy` — no linting or type checking configured.
-- An app server (gunicorn/uvicorn) for deployment.
 
 Always run `uv add <pkg>` (then commit the updated `pyproject.toml` and `uv.lock`) rather
 than editing dependency files by hand.
@@ -443,9 +443,8 @@ This is easy to trip over — read carefully.
     makes ~9–10 batched weather calls; wait a minute or cache across requests if
     this becomes common.
 16. **Docker image:** `backend/Dockerfile` builds (verified with `docker build`).
-    Its `CMD` runs gunicorn, which is **not a dependency yet** — add it with
-    `uv add gunicorn` before running the container. The image needs platform env
-    vars (`DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`,
+    Its `CMD` runs gunicorn (installed as a dependency). The image needs platform
+    env vars (`DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`,
     `GRAPHHOPPER_API_KEY`); it contains no `.env` or database.
 
 ---
