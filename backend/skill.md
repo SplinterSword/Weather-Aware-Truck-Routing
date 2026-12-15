@@ -346,9 +346,9 @@ urlpatterns = [
   `summary{distance_mi, duration_min, average_risk, risk_miles}`, `geometry`
   [lng,lat], `sampling{"10":[...],"25":[...],"50":[...]}` with per-checkpoint
   `{mile, lng, lat, eta, weather{wind_mph, rain_in_hr, snow_in_hr}, risk, reason}`),
-  `forecast` with hour-major corridor cells for the recommended route:
-  `{hour (0–48), lng, lat, intensity (0–1), risk}`. Full schemas in
-  `routing/schemas.py`.
+  `forecast.routes` with one hour-major corridor cell list per route:
+  `{route_id, cells: [{hour (0–48), lng, lat, intensity (0–1), risk}]}`. Full
+  schemas in `routing/schemas.py`.
 - OpenAPI docs are auto-served by Ninja at `/api/docs`.
 - Ninja views are CSRF-exempt, so the SPA can POST cross-origin without a token
   (verified). Validation errors are normalized to 400 in `config/api.py`.
@@ -436,9 +436,9 @@ This is easy to trip over — read carefully.
     coordinates return an object. The client batches 50 coordinates per request and
     caches by (rounded coordinate, UTC hour) for the lifetime of the instance.
 14. **Live request latency & size:** a Chicago→Dallas plan (3 routes, ~150 unique
-    checkpoints each, 3 sampling intervals, 40 corridor points × 49 h forecast)
-    takes roughly 6 s and returns ~780 KB (~625 KB of route geometry + ~150 KB of
-    forecast cells). The frontend axios timeout is 15 s.
+    checkpoints each, 3 sampling intervals, ~40 corridor points × 49 h × 3 route
+    forecasts) takes roughly 6 s and returns ~1.1 MB (~625 KB of route geometry +
+    ~450 KB of forecast cells). The frontend axios timeout is 15 s.
 15. **Open-Meteo rate limit:** rapid repeated searches can hit the minutely limit
     ("Minutely API request limit exceeded"), which surfaces as a 502. Each plan
     makes ~9–10 batched weather calls; wait a minute or cache across requests if

@@ -56,6 +56,11 @@ export interface RouteRequest {
 }
 
 /** Locked API contract — see frontend/skill.md. */
+export interface RouteForecast {
+  route_id: string
+  cells: ForecastCell[]
+}
+
 export interface RouteResponse {
   request_id: string
   origin: Waypoint
@@ -65,7 +70,7 @@ export interface RouteResponse {
   recommended_route_id: string
   recommendation_reason: string
   routes: RouteOption[]
-  forecast: { cells: ForecastCell[] }
+  forecast: { routes: RouteForecast[] }
 }
 
 export type { SampleInterval }

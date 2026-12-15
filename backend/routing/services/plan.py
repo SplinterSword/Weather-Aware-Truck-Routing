@@ -101,14 +101,21 @@ def plan_trip(
         for route_id, candidate in zip(ROUTE_IDS, candidates)
     ]
     recommended_id, recommendation_reason = recommend(routes)
-    recommended_route = next(route for route in routes if route["id"] == recommended_id)
-    forecast = build_forecast(
-        recommended_route["geometry"],
-        recommended_route["summary"]["distance_mi"],
-        payload.departure_at,
-        payload.load_weight_lb,
-        weather_client,
-    )
+    forecast = {
+        "routes": [
+            {
+                "route_id": route["id"],
+                **build_forecast(
+                    route["geometry"],
+                    route["summary"]["distance_mi"],
+                    payload.departure_at,
+                    payload.load_weight_lb,
+                    weather_client,
+                ),
+            }
+            for route in routes
+        ]
+    }
 
     return {
         "request_id": str(uuid.uuid4()),

@@ -306,6 +306,8 @@ bun run lint         # eslint .
   is shown on the map and in the list. A small table shows checkpoint counts for all three.
 - The heatmap uses MapLibre's `heatmap` layer with `heatmap-weight: ['get','intensity']` and a
   `filter` on the selected hour; moving the slider shows departure + selected hour weather.
+  Cells come from `forecast.routes` for the **currently selected route**, so switching
+  cards switches the heatmap corridor.
 - Recommendation is supplied by the API (`recommended_route_id`, `recommendation_reason`);
   the frontend does not recompute risk (backend owns the rules).
 - **Google-Maps-style overlays (user-directed):** the planner page is a full-bleed map; all
@@ -401,15 +403,21 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
     }
   ],
   "forecast": {
-    "cells": [
-      { "hour": 0, "lng": -88.1, "lat": 40.9, "intensity": 0.42, "risk": "moderate" }
+    "routes": [
+      {
+        "route_id": "route-a",
+        "cells": [
+          { "hour": 0, "lng": -88.1, "lat": 40.9, "intensity": 0.42, "risk": "moderate" }
+        ]
+      }
     ]
   }
 }
 ```
 
 - Coordinates are `[lng, lat]` (GeoJSON order). `risk` ∈ `low|moderate|high|severe|no_travel`.
-  `intensity` is 0–1 and drives the heatmap. Hours are 0–48 via `forecast.cells`.
+  `intensity` is 0–1 and drives the heatmap. Hours are 0–48 via `forecast.routes[].cells`
+  (one corridor forecast per route; the UI shows the selected route's).
 - **Backend status:** implemented in Django Ninja (`backend/routing/`: geocoding,
   3 routes, checkpoint sampling, Open-Meteo weather, risk rules, summaries, the
   PDF recommendation and the 0–48 h forecast heatmap). CORS allows `http://localhost:5173`.

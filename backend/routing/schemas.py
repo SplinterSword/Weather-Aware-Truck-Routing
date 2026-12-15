@@ -80,8 +80,13 @@ class ForecastCellSchema(Schema):
     risk: RiskLevel
 
 
-class ForecastSchema(Schema):
+class RouteForecastSchema(Schema):
+    route_id: str
     cells: list[ForecastCellSchema]
+
+
+class ForecastSchema(Schema):
+    routes: list[RouteForecastSchema]
 
 
 class RouteResponseSchema(Schema):

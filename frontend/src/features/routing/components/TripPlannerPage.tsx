@@ -104,7 +104,10 @@ export function TripPlannerPage() {
         <RouteMap
           routes={response?.routes ?? []}
           checkpoints={selectedRoute?.sampling[interval] ?? []}
-          forecastCells={response?.forecast.cells ?? []}
+          forecastCells={
+            response?.forecast.routes.find((entry) => entry.route_id === activeRouteId)
+              ?.cells ?? []
+          }
           selectedRouteId={activeRouteId}
           recommendedRouteId={response?.recommended_route_id ?? ''}
           hour={hour}
