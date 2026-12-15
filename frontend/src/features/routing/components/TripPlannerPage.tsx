@@ -68,10 +68,10 @@ export function TripPlannerPage() {
   const [interval, setInterval] = useState<SampleInterval>(25)
   const [hour, setHour] = useState(0)
   const [openPanels, setOpenPanels] = useState<Record<PanelId, boolean>>({
-    recommendation: true,
-    routes: true,
-    checkpoints: true,
-    forecast: true,
+    recommendation: false,
+    routes: false,
+    checkpoints: false,
+    forecast: false,
   })
   const [visibleLayers, setVisibleLayers] = useState<MapLayerVisibility>({
     routes: true,
