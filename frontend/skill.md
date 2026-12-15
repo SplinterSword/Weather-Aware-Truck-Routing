@@ -114,7 +114,7 @@ frontend/
     ├── utils/
     │   └── error.ts          # global getErrorMessage()
     ├── layouts/
-    │   └── AppLayout.tsx     # header (title + ColorModeButton) + <Outlet/>
+    │   └── AppLayout.tsx     # header (title + results-page location form + ColorModeButton) + <Outlet/>
     ├── routes/
     │   ├── index.ts          # createBrowserRouter route table (no JSX)
     │   └── ResultsGuard.tsx  # redirects to "/" when no results in context
@@ -137,6 +137,7 @@ frontend/
                 ├── MapLayerControl.tsx  # grouped Routes/Checkpoints/Heatmap switches
                 ├── RouteCard.tsx
                 ├── CheckpointList.tsx
+                ├── ResultHeaderForm.tsx  # header origin/destination changer (results page)
                 ├── ForecastSlider.tsx
                 └── RouteMap.tsx
 ```
@@ -164,7 +165,8 @@ frontend/
 - **`src/routes/index.ts`** — `createBrowserRouter` with `AppLayout` as the parent and
   `index` (`RouteRequestPage`), `results` (`ResultsGuard`) and `*` (redirect) children.
 - **`src/routes/ResultsGuard.tsx`** — if `useRouteResults().response` is null, `<Navigate to="/" replace/>`.
-- **`src/layouts/AppLayout.tsx`** — header with product name and `ColorModeButton`; `<Outlet/>` in main.
+- **`src/layouts/AppLayout.tsx`** — header with product name, `ColorModeButton`, and (on
+  `/results` only) the feature's `ResultHeaderForm`; `<Outlet/>` in main.
 - **`src/features/routing/types.ts`** — `RouteRequest`, `RouteResponse`, `RouteOption`,
   `Checkpoint`, `ForecastCell`, `RiskLevel`, `Waypoint`, `WeatherSample`, `RouteSummary`.
 - **`src/features/routing/api/client.ts`** — `fetchRoutes()`: in mock mode waits ~650 ms and
@@ -209,6 +211,10 @@ frontend/
   `MapRef`. Waypoint labels must set `text-font: ['Noto Sans Regular']` — the default font
   404s on OpenFreeMap. `workerUrl` from
   `maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url` is passed to `<Map workerUrl=...>`.
+- **`src/features/routing/components/ResultHeaderForm.tsx`** — compact Origin ⇄ Destination
+  form rendered by `AppLayout` in the header on `/results` only. Reuses the current departure
+  time/load, re-runs the mutation and updates results in place (no navigation). The wrapper
+  remounts the inner form keyed by `response.request_id` to sync inputs after each search.
 - **`src/features/routing/components/ForecastSlider.tsx`** — Chakra `Slider.Root` 0–48 h,
   shows `+Nh from departure`.
 - **`src/components/ui/color-mode.tsx` / `use-color-mode.ts` / `toaster.tsx` /
@@ -283,6 +289,9 @@ bun run lint         # eslint .
   **draggable by their header** (grab cursor, constrained to the map stage); positions persist
   per panel across close/reopen for the lifetime of the results page, and the dragged panel
   comes to the front. The Map layers control and Fit button are intentionally not draggable.
+  Locations can be changed in place from the header form on `/results` (departure/load carry
+  over); in mock mode only labels/summaries change — geometry is the fixed Chicago→Dallas
+  fixture until the backend geocodes.
 - **Framer Motion:** panels fade/slide/scale in and out via `AnimatePresence` (stable keys per
   panel); toggle buttons fade/slide in on close and have hover/tap scale feedback. Keep
   `initial`/`animate`/`exit` on `FloatingPanel` so exit animations run.

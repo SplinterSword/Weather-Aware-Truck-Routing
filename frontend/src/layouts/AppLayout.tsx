@@ -1,8 +1,12 @@
 import { Box, Flex, Heading, Text } from '@chakra-ui/react'
-import { Outlet } from 'react-router'
+import { Outlet, useLocation } from 'react-router'
 import { ColorModeButton } from '@/components/ui/color-mode'
+import { ResultHeaderForm } from '@/features/routing/components/ResultHeaderForm'
 
 export function AppLayout() {
+  const { pathname } = useLocation()
+  const showHeaderForm = pathname.startsWith('/results')
+
   return (
     <Flex className="app-shell" direction="column" minH="100vh" bg="bg" color="fg">
       <Box as="header" className="app-header" bg="bg.panel">
@@ -15,6 +19,7 @@ export function AppLayout() {
               Safer routes from weather, load weight and travel time
             </Text>
           </Box>
+          {showHeaderForm && <ResultHeaderForm />}
           <ColorModeButton />
         </Flex>
       </Box>

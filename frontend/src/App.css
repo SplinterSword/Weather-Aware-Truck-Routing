@@ -8,6 +8,14 @@
   border-bottom-width: 1px;
 }
 
+.header-route-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
 .app-main {
   min-height: 0;
   overflow: auto;
