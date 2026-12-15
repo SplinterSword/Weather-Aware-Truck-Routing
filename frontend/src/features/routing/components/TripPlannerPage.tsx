@@ -109,6 +109,7 @@ export function TripPlannerPage() {
           recommendedRouteId={response?.recommended_route_id ?? ''}
           hour={hour}
           visibleLayers={visibleLayers}
+          flySignal={response?.request_id ?? ''}
         />
 
         {response && <MapLayerControl visibleLayers={visibleLayers} onToggle={toggleLayer} />}

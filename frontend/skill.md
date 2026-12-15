@@ -193,8 +193,8 @@ frontend/
   results. The wrapper remounts the inner form keyed by `response.request_id` after each
   search to sync fields.
 - **`src/features/routing/components/TripPlannerPage.tsx`** — the single screen: full-bleed
-  map always mounted (base map before any search; `FitBounds` uses a default US bounds until
-  routes exist). Once results exist it shows four closable floating panels (recommendation,
+  map always mounted (base map before any search; on load the camera flies to the user's
+  geolocation or falls back to the center of the USA, and on search it flies to the routes). Once results exist it shows four closable floating panels (recommendation,
   routes + sampling, checkpoints, forecast slider) inside one `AnimatePresence`, the
   single-line top-left toggle row (also animated) to reopen closed panels, the map-layer
   control, and the risk/heatmap legend under the forecast slider. Owns `visibleLayers`,
@@ -219,9 +219,13 @@ frontend/
   follows color mode (`positron`/`dark`); GeoJSON sources for routes (casing + line, selected
   teal, recommended thicker), checkpoints (risk-colored circles, hover enlarges, click → popup
   with ETA/weather/reason), waypoints (circle + label), forecast cells (heatmap filtered by
-  `hour`). Layers render conditionally from `visibleLayers`. `FitBounds` (child, `useMap()`)
-  frames routes on load; the "Fit routes" button below the zoom controls re-frames via the
-  `MapRef`. Waypoint labels must set `text-font: ['Noto Sans Regular']` — the default font
+  `hour`). Layers render conditionally from `visibleLayers`. Camera flights (children using
+  `useMap()`, 1.6s, no `essential` flag so reduced-motion is respected): `InitialLocationFly`
+  requests geolocation once on mount and flies to the user (zoom 6), falling back silently to
+  the center of the USA (`[-100, 40]`, zoom 3) when unavailable/denied — skipped if routes
+  already exist; `SearchFly` animates `fitBounds` to the routes whenever `flySignal` (the
+  response `request_id` from `TripPlannerPage`) changes. The "Fit routes" button (bottom-right
+  on desktop) re-frames instantly-ish (600ms) via the `MapRef`. Waypoint labels must set `text-font: ['Noto Sans Regular']` — the default font
   404s on OpenFreeMap. `workerUrl` from
   `maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url` is passed to `<Map workerUrl=...>`.
 - **`src/features/routing/components/ForecastSlider.tsx`** — Chakra `Slider.Root` 0–48 h,

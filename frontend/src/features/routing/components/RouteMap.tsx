@@ -96,20 +96,68 @@ const waypointStyle: CircleLayerSpecification = {
   },
 }
 
-function FitBounds({ bounds }: { bounds: Bounds }) {
+const USA_CENTER: [number, number] = [-100, 40]
+
+/** On mount, flies to the user's geolocation once; falls back to the center of the USA. */
+function InitialLocationFly({ hasRoutes }: { hasRoutes: boolean }) {
   const { current: map } = useMap()
+  const flownRef = useRef(false)
+  const hasRoutesRef = useRef(hasRoutes)
+
+  useEffect(() => {
+    hasRoutesRef.current = hasRoutes
+  }, [hasRoutes])
+
+  useEffect(() => {
+    if (!map || flownRef.current) return
+    flownRef.current = true
+
+    const flyToFallback = () => {
+      if (!hasRoutesRef.current) {
+        map.flyTo({ center: USA_CENTER, zoom: 3, duration: 1600 })
+      }
+    }
+
+    if (!('geolocation' in navigator)) {
+      flyToFallback()
+      return
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (!hasRoutesRef.current) {
+          map.flyTo({
+            center: [position.coords.longitude, position.coords.latitude],
+            zoom: 6,
+            duration: 1600,
+          })
+        }
+      },
+      () => flyToFallback(),
+      { timeout: 5000, maximumAge: 600000 },
+    )
+  }, [map])
+
+  return null
+}
+
+/** Animates to the route bounds whenever a new search completes (keyed by `signal`). */
+function SearchFly({ bounds, signal }: { bounds: Bounds; signal: string }) {
+  const { current: map } = useMap()
+  const flownRef = useRef<string | null>(null)
   const [west, south, east, north] = bounds
 
   useEffect(() => {
-    if (!map) return
+    if (!map || !signal || flownRef.current === signal) return
+    flownRef.current = signal
     map.fitBounds(
       [
         [west, south],
         [east, north],
       ],
-      { padding: 48, maxZoom: 9, duration: 0 },
+      { padding: 48, maxZoom: 9, duration: 1600 },
     )
-  }, [map, west, south, east, north])
+  }, [map, signal, west, south, east, north])
 
   return null
 }
@@ -122,6 +170,8 @@ interface RouteMapProps {
   recommendedRouteId: string
   hour: number
   visibleLayers: MapLayerVisibility
+  /** Changes on every completed search; triggers the animated route fit. */
+  flySignal?: string
 }
 
 export function RouteMap({
@@ -132,6 +182,7 @@ export function RouteMap({
   recommendedRouteId,
   hour,
   visibleLayers,
+  flySignal = '',
 }: RouteMapProps) {
   const { colorMode } = useColorMode()
   const mapRef = useRef<MapRef | null>(null)
@@ -261,7 +312,7 @@ export function RouteMap({
         mapLib={maplibregl}
         workerUrl={workerUrl}
         mapStyle={isDark ? MAP_STYLES.dark : MAP_STYLES.light}
-        initialViewState={{ longitude: -92, latitude: 37, zoom: 4 }}
+        initialViewState={{ longitude: USA_CENTER[0], latitude: USA_CENTER[1], zoom: 2 }}
         interactiveLayerIds={visibleLayers.checkpoints ? ['checkpoints-layer'] : undefined}
         cursor={hoveredMile !== null || popup ? 'pointer' : 'auto'}
         onMouseMove={(event) => {
@@ -281,7 +332,8 @@ export function RouteMap({
           setPopup({ lng: checkpoint.lng, lat: checkpoint.lat, checkpoint })
         }}
       >
-        <FitBounds bounds={bounds} />
+        <InitialLocationFly hasRoutes={routes.length > 0} />
+        <SearchFly bounds={bounds} signal={flySignal} />
         <NavigationControl position="top-right" />
 
         {visibleLayers.heatmap && (
