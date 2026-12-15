@@ -180,8 +180,8 @@ frontend/
 - **`src/features/routing/components/TripSearchBar.tsx`** — the header search UI (Google-Maps
   style, all fields always visible inline — no dropdown): a locations pill (Origin ⇄
   Destination borderless inputs with a round brand Search button attached at its right end),
-  a thin divider, then labeled Departure (`datetime-local`) and Load (plain number input with
-  an `lb` `InputGroup` suffix — no stepper) fields, all in one wrapping `<form>`
+  a thin divider, then unlabeled Departure (`datetime-local`) and Load (plain number input with
+  an `lb` `InputGroup` suffix — no stepper) fields aligned with the pill, all in one wrapping `<form>`
   (`.trip-search-bar`). Validates all fields, toasts errors, runs the mutation and stores
   results. The wrapper remounts the inner form keyed by `response.request_id` after each
   search to sync fields.

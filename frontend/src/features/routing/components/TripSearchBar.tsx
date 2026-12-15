@@ -161,53 +161,31 @@ function TripSearchBarInner() {
 
       <Box className="trip-search-divider" aria-hidden="true" />
 
-      <Flex align="flex-end" gap="3" flexWrap="wrap">
-        <Flex direction="column" gap="1">
-          <Text
-            fontSize="10px"
-            fontWeight="semibold"
-            letterSpacing="0.08em"
-            textTransform="uppercase"
-            color="fg.muted"
-            lineHeight="1"
-          >
-            Departure
-          </Text>
+      <Flex align="center" gap="3" flexShrink="0">
+        <Input
+          size="sm"
+          type="datetime-local"
+          aria-label="Departure date and time"
+          value={departureAt}
+          onChange={(event) => setDepartureAt(event.target.value)}
+          w="12.5rem"
+          flexShrink="0"
+          bg="bg.subtle"
+        />
+        <InputGroup w="9rem" flexShrink="0" endElement={<Text fontSize="xs" color="fg.muted">lb</Text>}>
           <Input
             size="sm"
-            type="datetime-local"
-            aria-label="Departure date and time"
-            value={departureAt}
-            onChange={(event) => setDepartureAt(event.target.value)}
-            w="12.5rem"
+            type="number"
+            min="1"
+            step="any"
+            aria-label="Load weight (lb)"
+            placeholder="Load"
+            value={loadWeight}
+            onChange={(event) => setLoadWeight(event.target.value)}
+            w="full"
             bg="bg.subtle"
           />
-        </Flex>
-        <Flex direction="column" gap="1">
-          <Text
-            fontSize="10px"
-            fontWeight="semibold"
-            letterSpacing="0.08em"
-            textTransform="uppercase"
-            color="fg.muted"
-            lineHeight="1"
-          >
-            Load
-          </Text>
-          <InputGroup endElement={<Text fontSize="xs" color="fg.muted">lb</Text>}>
-            <Input
-              size="sm"
-              type="number"
-              min="1"
-              step="any"
-              aria-label="Load weight (lb)"
-              value={loadWeight}
-              onChange={(event) => setLoadWeight(event.target.value)}
-              w="8.5rem"
-              bg="bg.subtle"
-            />
-          </InputGroup>
-        </Flex>
+        </InputGroup>
       </Flex>
     </form>
   )

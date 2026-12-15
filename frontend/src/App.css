@@ -19,7 +19,7 @@
 
 .trip-search-divider {
   width: 1px;
-  height: 2rem;
+  height: 1.75rem;
   background: var(--chakra-colors-border);
   flex-shrink: 0;
 }
