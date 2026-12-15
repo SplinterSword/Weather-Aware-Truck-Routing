@@ -59,6 +59,8 @@ For architecture, algorithms, the API contract and deployment details, see
 
 ## Getting started
 
+**Prerequisites:** [uv](https://docs.astral.sh/uv/) for the backend (it can install Python 3.12 for you), [Bun](https://bun.sh/) for the frontend, and a free [GraphHopper API key](https://graphhopper.com/dashboard/signup). Docker is only needed if you want to build the backend image.
+
 ### Backend
 
 ```bash
