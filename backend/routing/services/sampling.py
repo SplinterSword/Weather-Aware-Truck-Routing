@@ -71,6 +71,42 @@ def _point_at(
     )
 
 
+def points_at_miles(
+    geometry: list[LngLat],
+    distance_mi: float,
+    interval_mi: int,
+) -> list[tuple[int, float, float]]:
+    """Return ``(mile, lng, lat)`` every ``interval_mi`` miles along a route.
+
+    Positions are mapped onto the geometry by scaling its geodesic length to
+    the provider-reported ``distance_mi``. Marks at or past the destination are
+    not returned. Shared with the forecast corridor.
+
+    Raises:
+        ValueError: if ``interval_mi`` is not positive.
+    """
+    if interval_mi <= 0:
+        raise ValueError("interval_mi must be positive")
+    if distance_mi <= 0 or len(geometry) < 2:
+        return []
+
+    cumulative = _cumulative_miles(geometry)
+    geometry_length = cumulative[-1]
+    if geometry_length <= 0:
+        return []
+
+    # Geometry miles per reported route mile.
+    scale = geometry_length / distance_mi
+
+    points: list[tuple[int, float, float]] = []
+    mile = interval_mi
+    while mile < distance_mi:
+        lng, lat = _point_at(geometry, cumulative, mile * scale)
+        points.append((int(mile), round(lng, 6), round(lat, 6)))
+        mile += interval_mi
+    return points
+
+
 def sample_checkpoints(
     geometry: list[LngLat],
     distance_mi: float,
@@ -90,33 +126,17 @@ def sample_checkpoints(
     Raises:
         ValueError: if ``interval_mi`` is not positive.
     """
-    if interval_mi <= 0:
-        raise ValueError("interval_mi must be positive")
-    if distance_mi <= 0 or duration_min <= 0 or len(geometry) < 2:
+    positions = points_at_miles(geometry, distance_mi, interval_mi)
+    if duration_min <= 0:
         return []
 
-    cumulative = _cumulative_miles(geometry)
-    geometry_length = cumulative[-1]
-    if geometry_length <= 0:
-        return []
-
-    # Geometry miles per reported route mile.
-    scale = geometry_length / distance_mi
-
-    points: list[SampledPoint] = []
-    mile = interval_mi
-    while mile < distance_mi:
-        lng, lat = _point_at(geometry, cumulative, mile * scale)
-        eta = departure_at + timedelta(
-            seconds=round((mile / distance_mi) * duration_min * 60)
+    return [
+        SampledPoint(
+            mile=mile,
+            lng=lng,
+            lat=lat,
+            eta=departure_at
+            + timedelta(seconds=round((mile / distance_mi) * duration_min * 60)),
         )
-        points.append(
-            SampledPoint(
-                mile=int(mile),
-                lng=round(lng, 6),
-                lat=round(lat, 6),
-                eta=eta,
-            )
-        )
-        mile += interval_mi
-    return points
+        for mile, lng, lat in positions
+    ]

@@ -128,7 +128,7 @@ backend/
 │   │   ├── plan.py          # orchestration: geocode -> directions -> sampling/weather/risk -> response
 │   │   ├── recommendation.py# PDF ranking (no-travel -> severe -> high -> avg risk -> time) + reason
 │   │   ├── risk.py          # PDF weather thresholds + load rules -> risk level/reason
-│   │   ├── sampling.py      # checkpoint placement at 10/25/50 mi + proportional ETAs (pure)
+│   │   ├── sampling.py      # shared mile-walker (points_at_miles) + checkpoint ETAs (pure)
 │   │   └── summary.py       # risk miles per level + average risk (pure)
 │   └── tests/
 │       ├── __init__.py

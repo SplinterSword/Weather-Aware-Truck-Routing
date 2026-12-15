@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from django.test import SimpleTestCase
 
-from routing.services.sampling import sample_checkpoints
+from routing.services.sampling import points_at_miles, sample_checkpoints
 
 DEPARTURE = datetime(2026, 12, 16, 8, 0, tzinfo=timezone.utc)
 
@@ -86,3 +86,38 @@ class SampleCheckpointsTests(SimpleTestCase):
     def test_non_positive_interval_raises(self):
         with self.assertRaises(ValueError):
             sample_checkpoints(EQUATOR_LINE, 100, 100, 0, DEPARTURE)
+
+
+class PointsAtMilesTests(SimpleTestCase):
+    def test_returns_mile_lng_lat_tuples(self):
+        points = points_at_miles(EQUATOR_LINE, 100, 10)
+        self.assertEqual([p[0] for p in points], list(range(10, 100, 10)))
+        self.assertEqual(len(points[0]), 3)
+        self.assertIsInstance(points[0][0], int)
+        self.assertAlmostEqual(points[0][1], -99.9, places=6)
+        self.assertAlmostEqual(points[0][2], 0.0, places=6)
+
+    def test_mile_marks_scale_to_reported_distance(self):
+        points = points_at_miles(EQUATOR_LINE, 50, 25)
+        self.assertEqual(len(points), 1)
+        self.assertEqual(points[0][0], 25)
+        self.assertAlmostEqual(points[0][1], -99.5, places=6)
+
+    def test_no_point_at_or_past_destination(self):
+        points = points_at_miles(EQUATOR_LINE, 95, 10)
+        self.assertEqual(points[-1][0], 90)
+
+    def test_coordinates_are_rounded(self):
+        for _, lng, lat in points_at_miles(EQUATOR_LINE, 100, 33):
+            self.assertEqual(lng, round(lng, 6))
+            self.assertEqual(lat, round(lat, 6))
+
+    def test_degenerate_inputs_return_empty(self):
+        self.assertEqual(points_at_miles([], 100, 10), [])
+        self.assertEqual(points_at_miles([[0, 0]], 100, 10), [])
+        self.assertEqual(points_at_miles([[0, 0], [0, 0]], 100, 10), [])
+        self.assertEqual(points_at_miles(EQUATOR_LINE, 0, 10), [])
+
+    def test_non_positive_interval_raises(self):
+        with self.assertRaises(ValueError):
+            points_at_miles(EQUATOR_LINE, 100, 0)
