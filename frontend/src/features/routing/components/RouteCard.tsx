@@ -12,6 +12,9 @@ interface RouteCardProps {
 }
 
 export function RouteCard({ route, index, recommended, selected, onSelect }: RouteCardProps) {
+  // 10 mi is the finest interval, so it is the source of truth for whether
+  // weather was sampled at all (routes shorter than 10 mi have no checkpoints).
+  const hasCheckpoints = route.sampling['10'].length > 0
   const concerns = (['no_travel', 'severe', 'high'] as const).filter(
     (level) => route.summary.risk_miles[level] > 0,
   )
@@ -44,11 +47,13 @@ export function RouteCard({ route, index, recommended, selected, onSelect }: Rou
       </Flex>
       <Text fontSize="sm" color="fg.muted" mt="1">
         {route.summary.distance_mi} mi · {formatDuration(route.summary.duration_min)} · avg risk{' '}
-        {route.summary.average_risk.toFixed(2)}
+        {hasCheckpoints ? route.summary.average_risk.toFixed(2) : '—'}
       </Text>
       <HStack mt="3" gap="2" flexWrap="wrap">
-        {concerns.length === 0 ? (
-          <Badge colorPalette="green">No severe weather</Badge>
+        {!hasCheckpoints ? (
+          <Badge colorPalette="gray">No checkpoints (route under 10 mi)</Badge>
+        ) : concerns.length === 0 ? (
+          <Badge colorPalette="green">No high-risk weather</Badge>
         ) : (
           concerns.map((level) => (
             <Badge key={level} style={{ backgroundColor: RISK_COLORS[level], color: 'white' }}>

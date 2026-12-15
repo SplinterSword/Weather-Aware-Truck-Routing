@@ -301,6 +301,10 @@ bun run lint         # eslint .
   palette. Route cards show a matching dot. In `RouteMap`, features are sorted
   unselected → recommended → selected so the active route draws last (on top);
   selected opacity 1, others 0.45.
+- Route cards only claim weather safety when checkpoints exist: with an empty
+  10-mile sampling set (routes under 10 mi) they show a neutral
+  **"No checkpoints (route under 10 mi)"** badge and `avg risk —`; otherwise
+  they show **"No high-risk weather"** or per-level high/severe/no-travel badges.
 - All three sampling intervals are generated together; buttons toggle which checkpoint set
   is shown on the map and in the list. A small table shows checkpoint counts for all three.
 - The heatmap uses MapLibre's `heatmap` layer with `heatmap-weight: ['get','intensity']` and a
