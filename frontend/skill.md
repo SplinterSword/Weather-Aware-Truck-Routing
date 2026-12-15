@@ -48,8 +48,9 @@ section is only a summary. In short:
     map with 3 route lines, risk-colored checkpoints, waypoints and a forecast heatmap
     filtered by an hour slider (shown as floating panels once results exist).
 - **Relationship to backend:** the API contract is **locked and approved by the user** (§8).
-  The Django backend now implements `POST /api/routes` (slice 1: GraphHopper geocoding +
-  up to 3 real routes; weather fields empty, recommendation = fastest). CORS is enabled
+  The Django backend now implements `POST /api/routes` (GraphHopper geocoding +
+  up to 3 real routes, 10/25/50-mi checkpoints with weather risk, summaries and the
+  PDF recommendation; only the forecast heatmap is still empty). CORS is enabled
   for the Vite origin. `bun run dev` uses the backend by default via the committed
   `frontend/.env.development`; mock fixtures remain the fallback when `VITE_API_URL`
   is unset (e.g. production builds). Verified end-to-end against the live backend.
@@ -408,8 +409,9 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
 
 - Coordinates are `[lng, lat]` (GeoJSON order). `risk` ∈ `low|moderate|high|severe|no_travel`.
   `intensity` is 0–1 and drives the heatmap. Hours are 0–48 via `forecast.cells`.
-- **Backend status:** implemented in Django Ninja (`backend/routing/`, slice 1:
-  geocoding + 3 routes, weather fields empty). CORS allows `http://localhost:5173`.
+- **Backend status:** implemented in Django Ninja (`backend/routing/`: geocoding,
+  3 routes, checkpoint sampling, Open-Meteo weather, risk rules, summaries and the
+  PDF recommendation; `forecast.cells` is still empty). CORS allows `http://localhost:5173`.
   `frontend/.env.development` sets `VITE_API_URL=http://127.0.0.1:8000` for dev;
   keep `mock.ts` as the fallback until the weather slices land and the endpoint is stable.
 
@@ -442,8 +444,9 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
   miles → lowest average risk → shortest time); map display of routes/checkpoints/risks/ETAs;
   and a corridor weather heatmap with a 0–48 hour forecast slider.
 - Evaluation in the PDF: 40% routes/weather/risk/recommendation logic, 40% UI/map/heatmap,
-  15% code quality, 5% docs/walkthrough. Backend slice 1 (geocoding + routing) is
-  implemented and verified; weather/risk slices, hosted app and Loom are not yet done.
+  15% code quality, 5% docs/walkthrough. Backend routing/weather/risk/recommendation
+  is implemented and verified; the forecast heatmap slice, hosted app and Loom are
+  not yet done.
 - Git history (most recent first): `f4ff9b9` (frontend scaffold), `dba5c0a` (backend scaffold),
   `7cb2ae7` (initial commit).
 - Root `.gitignore` ignores only `opencode.json`; `frontend/.gitignore` ignores `node_modules`,

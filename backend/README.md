@@ -1,13 +1,14 @@
 # Weather-Aware Truck Routing — Backend
 
 Django 6.1 API (Django Ninja) for the Spotter weather-aware truck routing app.
-Slice 1 implements geocoding + routing: `POST /api/routes` resolves origin and
-destination labels with GraphHopper and returns up to 3 alternative routes in the
-locked frontend contract shape (`frontend/src/features/routing/types.ts`).
-Weather sampling, risk scoring, the risk-based recommendation, and the 0–48 h
-heatmap are planned follow-up slices — for now the contract's weather fields are
-empty (`sampling` lists and `forecast.cells` are empty, `average_risk` is 0) and
-the recommended route is the fastest.
+`POST /api/routes` resolves origin and destination labels with GraphHopper,
+returns up to 3 alternative routes, samples each route every 10/25/50 miles at
+the checkpoint ETAs, fetches hourly weather from Open-Meteo, applies the PDF
+wind/rain/snow and load risk rules, aggregates risk miles and recommends a
+route using the PDF priority order. Responses follow the locked frontend
+contract (`frontend/src/features/routing/types.ts`). The 0–48 h corridor
+forecast heatmap (`forecast.cells`) is the remaining slice and is currently
+empty.
 
 ## Setup
 

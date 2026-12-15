@@ -1,12 +1,14 @@
-"""Contract tests for POST /api/routes (GraphHopper client mocked)."""
+"""Contract tests for POST /api/routes (external clients mocked)."""
 
 import json
-from unittest.mock import patch
+from contextlib import contextmanager
+from unittest.mock import Mock, patch
 
 from django.test import Client, TestCase
 
 from routing.clients.errors import LocationNotFound, UpstreamError
 from routing.clients.graphhopper import RouteCandidate
+from routing.clients.open_meteo import WeatherSample
 
 PAYLOAD = {
     "origin": "Chicago, IL",
@@ -34,18 +36,40 @@ CANDIDATES = [
 ]
 
 
-def mock_client(geocode_side_effect=None, directions_side_effect=None):
-    """Build a fake GraphHopperClient instance for plan_trip."""
-    from unittest.mock import Mock
-
+def graphhopper_client(geocode_side_effect=None, directions_side_effect=None):
     client = Mock()
     client.geocode.side_effect = geocode_side_effect or [
         (-87.6298, 41.8781),
         (-96.797, 32.7767),
     ]
-    client.directions.side_effect = directions_side_effect or [CANDIDATES]
-    client.directions.return_value = CANDIDATES
+    if directions_side_effect is not None:
+        client.directions.side_effect = directions_side_effect
+    else:
+        client.directions.return_value = CANDIDATES
     return client
+
+
+def weather_client(side_effect=None):
+    client = Mock()
+    client.samples_for.side_effect = side_effect or (
+        lambda points: [
+            WeatherSample(wind_mph=10.0, rain_in_hr=0.0, snow_in_hr=0.0)
+            for _ in points
+        ]
+    )
+    return client
+
+
+@contextmanager
+def mocked_clients(graphhopper=None, weather=None):
+    with patch(
+        "routing.services.plan.GraphHopperClient",
+        return_value=graphhopper or graphhopper_client(),
+    ), patch(
+        "routing.services.plan.OpenMeteoClient",
+        return_value=weather or weather_client(),
+    ):
+        yield
 
 
 class RoutesEndpointTests(TestCase):
@@ -58,10 +82,7 @@ class RoutesEndpointTests(TestCase):
         )
 
     def test_success_returns_locked_contract_shape(self):
-        with patch(
-            "routing.services.plan.GraphHopperClient",
-            return_value=mock_client(),
-        ):
+        with mocked_clients():
             response = self.post_routes()
 
         self.assertEqual(response.status_code, 200)
@@ -96,9 +117,9 @@ class RoutesEndpointTests(TestCase):
             [route["id"] for route in body["routes"]],
             ["route-a", "route-b", "route-c"],
         )
-        # Fastest route wins while weather analysis is pending.
+        # All routes have identical (low) risk, so time decides.
         self.assertEqual(body["recommended_route_id"], "route-a")
-        self.assertIn("weather analysis pending", body["recommendation_reason"])
+        self.assertIn("average risk", body["recommendation_reason"])
 
         first = body["routes"][0]
         self.assertEqual(set(first), {"id", "label", "summary", "geometry", "sampling"})
@@ -108,47 +129,75 @@ class RoutesEndpointTests(TestCase):
         )
         self.assertEqual(first["summary"]["distance_mi"], 900.0)
         self.assertEqual(first["summary"]["duration_min"], 800)
+        self.assertEqual(first["summary"]["average_risk"], 0.0)
+        self.assertEqual(first["summary"]["risk_miles"]["low"], 900.0)
+        self.assertAlmostEqual(sum(first["summary"]["risk_miles"].values()), 900.0)
+
+        # 900 mi -> 89/35/17 checkpoints for 10/25/50-mi sampling.
+        self.assertEqual(len(first["sampling"]["10"]), 89)
+        self.assertEqual(len(first["sampling"]["25"]), 35)
+        self.assertEqual(len(first["sampling"]["50"]), 17)
+
+        checkpoint = first["sampling"]["10"][0]
         self.assertEqual(
-            first["summary"]["risk_miles"],
-            {"low": 0, "moderate": 0, "high": 0, "severe": 0, "no_travel": 0},
+            set(checkpoint),
+            {"mile", "lng", "lat", "eta", "weather", "risk", "reason"},
         )
-        self.assertEqual(first["sampling"], {"10": [], "25": [], "50": []})
+        self.assertEqual(checkpoint["mile"], 10)
         self.assertEqual(
-            first["geometry"], [[-87.6298, 41.8781], [-96.797, 32.7767]]
+            checkpoint["weather"],
+            {"wind_mph": 10.0, "rain_in_hr": 0.0, "snow_in_hr": 0.0},
         )
+        self.assertEqual(checkpoint["risk"], "low")
         self.assertEqual(body["forecast"], {"cells": []})
 
+    def test_weather_flows_into_risk_and_summary(self):
+        weather = weather_client(
+            side_effect=lambda points: [WeatherSample(60.0, 0.0, 0.0) for _ in points]
+        )
+        with mocked_clients(weather=weather):
+            body = self.post_routes().json()
+
+        checkpoint = body["routes"][0]["sampling"]["10"][0]
+        self.assertEqual(checkpoint["risk"], "no_travel")
+        self.assertEqual(checkpoint["reason"], "Wind 60 mph")
+        self.assertEqual(
+            body["routes"][0]["summary"]["risk_miles"]["no_travel"], 900.0
+        )
+
     def test_success_without_csrf_token(self):
-        # The SPA calls cross-origin without a CSRF token; Ninja views are
+        # The SPA posts cross-origin without a CSRF token; Ninja views are
         # csrf-exempt, so this must succeed even with checks enforced.
-        with patch(
-            "routing.services.plan.GraphHopperClient",
-            return_value=mock_client(),
-        ):
+        with mocked_clients():
             response = self.post_routes(enforce_csrf=True)
         self.assertEqual(response.status_code, 200)
 
     def test_unknown_origin_returns_400(self):
-        client = mock_client(
+        graphhopper = graphhopper_client(
             geocode_side_effect=LocationNotFound("Could not find origin: X")
         )
-        with patch(
-            "routing.services.plan.GraphHopperClient", return_value=client
-        ):
+        with mocked_clients(graphhopper=graphhopper):
             response = self.post_routes()
         self.assertEqual(response.status_code, 400)
         self.assertIn("origin", response.json()["detail"])
 
-    def test_upstream_failure_returns_502(self):
-        client = mock_client(
+    def test_graphhopper_failure_returns_502(self):
+        graphhopper = graphhopper_client(
             directions_side_effect=UpstreamError("GraphHopper request failed")
         )
-        with patch(
-            "routing.services.plan.GraphHopperClient", return_value=client
-        ):
+        with mocked_clients(graphhopper=graphhopper):
             response = self.post_routes()
         self.assertEqual(response.status_code, 502)
         self.assertIn("detail", response.json())
+
+    def test_weather_failure_returns_502(self):
+        weather = weather_client(
+            side_effect=UpstreamError("Open-Meteo request failed")
+        )
+        with mocked_clients(weather=weather):
+            response = self.post_routes()
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("Open-Meteo", response.json()["detail"])
 
     def test_invalid_load_weight_returns_400(self):
         response = self.post_routes({**PAYLOAD, "load_weight_lb": 0})

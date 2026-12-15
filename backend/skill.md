@@ -42,16 +42,17 @@ section is only a summary. In short:
   `POST /api/routes` (Django Ninja), implementing the locked contract in
   `frontend/src/features/routing/types.ts`.
 - **Backend's role:** data/authority layer for truck routing decisions influenced by
-  weather. **Implemented (slice 1):** GraphHopper geocoding of origin/destination +
-  up to 3 alternative routes via the GraphHopper Directions API, returned in the
-  locked contract shape. **Not yet implemented:** weather sampling, risk/load rules,
-  risk-based recommendation, forecast heatmap (the contract's weather fields are
-  empty; recommendation is currently "fastest route").
+  weather. **Implemented:** GraphHopper geocoding + up to 3 alternative routes,
+  10/25/50-mi checkpoint sampling with ETAs, Open-Meteo weather at each checkpoint
+  hour, the PDF wind/rain/snow + load risk rules, route summaries (risk miles,
+  average risk) and the PDF recommendation ranking. **Not yet implemented:** the
+  0–48 h corridor forecast heatmap (the contract's `forecast.cells` is still empty).
 - **Maturity:** one feature app (`routing/`, stateless — no models, no migrations
-  needed) with 15 unit/contract tests. Settings are env-driven; CORS is enabled for
-  the Vite origin.
+  needed) with 74 unit/contract tests. Settings are env-driven; CORS is enabled for
+  the Vite origin; the endpoint was verified end-to-end against live GraphHopper and
+  Open-Meteo data and the React UI.
 
-### 1.1 Important external document (not yet ingested)
+### 1.1 Important external document
 
 - `fs-assessment-spotter.pdf` sits at the repository root (untracked). It is the
   assessment spec (Spotter, "Weather-Aware Truck Routing"): user enters origin &
@@ -59,8 +60,8 @@ section is only a summary. In short:
   samples weather every 10/25/50 mi at each checkpoint's ETA, applies the PDF
   wind/rain/snow + load risk rules, recommends a route (fewest severe miles →
   fewest high miles → lowest average risk → shortest time), and shows routes,
-  checkpoints, ETAs and a 0–48 h corridor heatmap on a map. Slice 1 (this backend
-  state) covers only geocoding + routing; weather/risk/heatmap are later slices.
+  checkpoints, ETAs and a 0–48 h corridor heatmap on a map. Current backend
+  state: everything except the forecast heatmap is implemented.
 
 ---
 
@@ -124,16 +125,20 @@ backend/
 │   ├── schemas.py           # Ninja/Pydantic request+response schemas (locked contract)
 │   ├── services/
 │   │   ├── __init__.py
-│   │   ├── plan.py          # orchestration: geocode -> directions -> contract response
+│   │   ├── plan.py          # orchestration: geocode -> directions -> sampling/weather/risk -> response
+│   │   ├── recommendation.py# PDF ranking (no-travel -> severe -> high -> avg risk -> time) + reason
 │   │   ├── risk.py          # PDF weather thresholds + load rules -> risk level/reason
-│   │   └── sampling.py      # checkpoint placement at 10/25/50 mi + proportional ETAs (pure)
+│   │   ├── sampling.py      # checkpoint placement at 10/25/50 mi + proportional ETAs (pure)
+│   │   └── summary.py       # risk miles per level + average risk (pure)
 │   └── tests/
 │       ├── __init__.py
-│       ├── test_api.py                  # endpoint contract/error tests (client mocked)
+│       ├── test_api.py                  # endpoint contract/error tests (clients mocked)
 │       ├── test_graphhopper_client.py   # geocode/directions mapping tests (fake session)
 │       ├── test_open_meteo.py           # weather batching/units/cache tests (fake session)
+│       ├── test_recommendation.py       # ranking tie-breaks + reason tests (pure)
 │       ├── test_risk.py                 # threshold/load-rule boundary tests (pure)
-│       └── test_sampling.py             # checkpoint/ETA interpolation tests (pure)
+│       ├── test_sampling.py             # checkpoint/ETA interpolation tests (pure)
+│       └── test_summary.py              # risk miles/average risk tests (pure)
 └── src/
     └── backend/
         └── __init__.py      # uv package stub with main() (see §9)
@@ -173,7 +178,8 @@ backend/
   (`LocationNotFound`→400, `UpstreamError`→502, Ninja `ValidationError`→400
   normalized from 422) and mounts the routing router.
 - **`backend/routing/`** — see the file map in §3. `services/plan.py::plan_trip`
-  is the orchestration entry point; `clients/graphhopper.py` is the only
+  orchestrates geocoding → directions → sampling → weather → risk → summary →
+  recommendation; `clients/graphhopper.py` and `clients/open_meteo.py` are the only
   external-API code.
 - **`backend/config/__init__.py`** — empty marker.
 - **`backend/config/asgi.py`** — sets `DJANGO_SETTINGS_MODULE` and exposes
@@ -326,14 +332,17 @@ urlpatterns = [
 
 | Method & path | Purpose | Errors |
 | --- | --- | --- |
-| `POST /api/routes` | Geocode origin/destination (GraphHopper), return up to 3 alternative routes in the locked `RouteResponse` shape. Weather fields empty in slice 1. | 400 unknown place / invalid input (`{"detail": ...}`), 502 upstream failure |
+| `POST /api/routes` | Geocode origin/destination (GraphHopper), return up to 3 alternative routes with 10/25/50-mi checkpoints, weather risk, summaries and a recommendation in the locked `RouteResponse` shape. | 400 unknown place / invalid input (`{"detail": ...}`), 502 upstream failure |
 
 - Request: `{"origin", "destination", "departure_at" (ISO-8601, tz-aware), "load_weight_lb" (>0)}`.
 - Response: `request_id` (UUID4), `origin`/`destination` waypoints, echoed
-  `departure_at`/`load_weight_lb`, `recommended_route_id` (fastest route in slice 1),
-  `routes[]` (`id` route-a/b/c, `label`, `summary{distance_mi, duration_min,
-  average_risk, risk_miles}`, `geometry` [lng,lat], `sampling{"10":[],"25":[],"50":[]}`),
-  `forecast{"cells":[]}`. Full schemas in `routing/schemas.py`.
+  `departure_at`/`load_weight_lb`, `recommended_route_id` (PDF ranking, see
+  `services/recommendation.py`), `routes[]` (`id` route-a/b/c, `label`,
+  `summary{distance_mi, duration_min, average_risk, risk_miles}`, `geometry`
+  [lng,lat], `sampling{"10":[...],"25":[...],"50":[...]}` with per-checkpoint
+  `{mile, lng, lat, eta, weather{wind_mph, rain_in_hr, snow_in_hr}, risk, reason}`),
+  `forecast{"cells":[]}` (heatmap is the remaining slice). Full schemas in
+  `routing/schemas.py`.
 - OpenAPI docs are auto-served by Ninja at `/api/docs`.
 - Ninja views are CSRF-exempt, so the SPA can POST cross-origin without a token
   (verified). Validation errors are normalized to 400 in `config/api.py`.
@@ -420,6 +429,10 @@ This is easy to trip over — read carefully.
     Multi-coordinate requests return a JSON **list** in request order; single
     coordinates return an object. The client batches 50 coordinates per request and
     caches by (rounded coordinate, UTC hour) for the lifetime of the instance.
+14. **Live request latency:** a Chicago→Dallas plan (3 routes, ~150 unique
+    checkpoints each, 3 sampling intervals) takes roughly 6 s end to end (~9 batched
+    Open-Meteo calls + GraphHopper). The frontend axios timeout is 15 s. If weather
+    calls grow, reduce intervals or cache across requests before raising the timeout.
 
 ---
 
