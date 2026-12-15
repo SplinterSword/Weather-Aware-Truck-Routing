@@ -17,17 +17,19 @@
   min-width: 0;
 }
 
-.trip-search-divider {
-  width: 1px;
-  height: 1.75rem;
-  background: var(--chakra-colors-border);
-  flex-shrink: 0;
+/* Style props alone can lose to the input recipe; enforce centering here. */
+.trip-search-pill input {
+  text-align: center !important;
 }
 
-@media (max-width: 48rem) {
-  .trip-search-divider {
-    display: none;
-  }
+.departure-picker-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: min(18rem, 90vw);
+  z-index: 50;
 }
 
 .app-main {

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Box, Button, Flex, IconButton, Input, InputGroup, Text } from '@chakra-ui/react'
+import { Button, Flex, IconButton, Input, InputGroup, Text } from '@chakra-ui/react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { LuArrowRightLeft, LuSearch } from 'react-icons/lu'
 import { toaster } from '@/components/ui/toast-instance'
 import { DEFAULT_LOAD_WEIGHT_LB } from '@/config/app'
@@ -7,6 +8,7 @@ import { getErrorMessage } from '@/utils/error'
 import { useRoutes } from '../api/useRoutes'
 import { useRouteResults } from '../state/routeResultsContext'
 import type { RouteRequest } from '../types'
+import { formatEta } from '../utils/format'
 
 function toLocalInputValue(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0')
@@ -36,8 +38,32 @@ function TripSearchBarInner() {
   const [loadWeight, setLoadWeight] = useState(() =>
     String(request?.load_weight_lb ?? DEFAULT_LOAD_WEIGHT_LB),
   )
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [draftDate, setDraftDate] = useState(() => departureAt.split('T')[0] ?? '')
+  const [draftTime, setDraftTime] = useState(() => departureAt.split('T')[1]?.slice(0, 5) ?? '')
 
   const hadSearch = request !== null
+
+  function togglePicker() {
+    if (!pickerOpen) {
+      setDraftDate(departureAt.split('T')[0] ?? '')
+      setDraftTime(departureAt.split('T')[1]?.slice(0, 5) ?? '')
+    }
+    setPickerOpen((current) => !current)
+  }
+
+  function applyPicker() {
+    if (!draftDate || !draftTime) {
+      toaster.create({
+        title: 'Pick a date and time',
+        description: 'Choose both a departure date and a departure time.',
+        type: 'warning',
+      })
+      return
+    }
+    setDepartureAt(`${draftDate}T${draftTime}`)
+    setPickerOpen(false)
+  }
 
   function swapLocations() {
     setOrigin(destination)
@@ -97,8 +123,8 @@ function TripSearchBarInner() {
         align="center"
         gap="1"
         flex="1"
-        minW="16rem"
-        maxW="34rem"
+        minW="20rem"
+        maxW="72rem"
         bg="bg.subtle"
         borderWidth="1px"
         borderColor="border"
@@ -113,6 +139,7 @@ function TripSearchBarInner() {
           placeholder="Origin"
           flex="1"
           minW="6rem"
+          textAlign="center"
           bg="transparent"
           borderWidth="0"
           borderRadius="full"
@@ -139,12 +166,125 @@ function TripSearchBarInner() {
           placeholder="Destination"
           flex="1"
           minW="6rem"
+          textAlign="center"
           bg="transparent"
           borderWidth="0"
           borderRadius="full"
           _focus={{ boxShadow: 'none', borderColor: 'transparent' }}
           _focusVisible={{ boxShadow: 'none', borderColor: 'transparent' }}
         />
+        <Flex position="relative" flex="1" minW="8rem">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            flex="1"
+            borderRadius="full"
+            justifyContent="center"
+            fontWeight="normal"
+            color={departureAt ? 'fg' : 'fg.muted'}
+            aria-label="Departure date and time"
+            aria-expanded={pickerOpen}
+            onClick={togglePicker}
+            _hover={{ bg: 'transparent' }}
+          >
+            {departureAt ? formatEta(departureAt) : 'Departure time'}
+          </Button>
+
+          {pickerOpen && (
+            <Flex
+              position="fixed"
+              inset="0"
+              zIndex={40}
+              aria-hidden="true"
+              onClick={() => setPickerOpen(false)}
+            />
+          )}
+          <AnimatePresence initial={false}>
+            {pickerOpen && (
+              <motion.div
+                key="departure-picker"
+                className="departure-picker-panel"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+              >
+                <Flex
+                  direction="column"
+                  gap="3"
+                  bg="bg.panel"
+                  color="fg"
+                  borderWidth="1px"
+                  borderColor="border"
+                  borderRadius="lg"
+                  boxShadow="xl"
+                  p="4"
+                >
+                  <Flex direction="column" gap="1">
+                    <Text fontSize="xs" fontWeight="semibold" color="fg.muted">
+                      Date
+                    </Text>
+                    <Input
+                      size="sm"
+                      type="date"
+                      aria-label="Departure date"
+                      value={draftDate}
+                      onChange={(event) => setDraftDate(event.target.value)}
+                      bg="bg.subtle"
+                    />
+                  </Flex>
+                  <Flex direction="column" gap="1">
+                    <Text fontSize="xs" fontWeight="semibold" color="fg.muted">
+                      Time
+                    </Text>
+                    <Input
+                      size="sm"
+                      type="time"
+                      aria-label="Departure time"
+                      value={draftTime}
+                      onChange={(event) => setDraftTime(event.target.value)}
+                      bg="bg.subtle"
+                    />
+                  </Flex>
+                  <Flex justify="flex-end" gap="2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      color="fg"
+                      onClick={() => setPickerOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="button" size="sm" colorPalette="brand" onClick={applyPicker}>
+                      Apply
+                    </Button>
+                  </Flex>
+                </Flex>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Flex>
+        <InputGroup flex="1" minW="6rem" endElement={<Text fontSize="xs" color="fg.muted">lb</Text>}>
+          <Input
+            size="sm"
+            type="number"
+            min="1"
+            step="any"
+            aria-label="Load weight (lb)"
+            placeholder="Load"
+            value={loadWeight}
+            onChange={(event) => setLoadWeight(event.target.value)}
+            w="full"
+            textAlign="center"
+            bg="transparent"
+            borderWidth="0"
+            borderRadius="full"
+            _focus={{ boxShadow: 'none', borderColor: 'transparent' }}
+            _focusVisible={{ boxShadow: 'none', borderColor: 'transparent' }}
+          />
+        </InputGroup>
         <Button
           type="submit"
           size="sm"
@@ -157,35 +297,6 @@ function TripSearchBarInner() {
         >
           <LuSearch />
         </Button>
-      </Flex>
-
-      <Box className="trip-search-divider" aria-hidden="true" />
-
-      <Flex align="center" gap="3" flexShrink="0">
-        <Input
-          size="sm"
-          type="datetime-local"
-          aria-label="Departure date and time"
-          value={departureAt}
-          onChange={(event) => setDepartureAt(event.target.value)}
-          w="12.5rem"
-          flexShrink="0"
-          bg="bg.subtle"
-        />
-        <InputGroup w="9rem" flexShrink="0" endElement={<Text fontSize="xs" color="fg.muted">lb</Text>}>
-          <Input
-            size="sm"
-            type="number"
-            min="1"
-            step="any"
-            aria-label="Load weight (lb)"
-            placeholder="Load"
-            value={loadWeight}
-            onChange={(event) => setLoadWeight(event.target.value)}
-            w="full"
-            bg="bg.subtle"
-          />
-        </InputGroup>
       </Flex>
     </form>
   )

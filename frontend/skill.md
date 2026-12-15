@@ -132,7 +132,7 @@ frontend/
             │   └── format.ts   # feature-specific risk colors/labels, ETA/duration formatting
             └── components/
                 ├── TripPlannerPage.tsx  # single-screen map page (panels appear after search)
-                ├── TripSearchBar.tsx    # header search pill + labeled departure/load fields
+                ├── TripSearchBar.tsx    # header search pill: locations + departure + load + search
                 ├── FloatingPanel.tsx    # reusable animated, draggable closable overlay panel
                 ├── MapLayerControl.tsx  # grouped Routes/Checkpoints/Heatmap switches
                 ├── RouteCard.tsx
@@ -178,10 +178,17 @@ frontend/
 - **`src/features/routing/utils/format.ts`** — `RISK_COLORS`, `RISK_LABELS`,
   `formatDuration()`, `formatEta()`.
 - **`src/features/routing/components/TripSearchBar.tsx`** — the header search UI (Google-Maps
-  style, all fields always visible inline — no dropdown): a locations pill (Origin ⇄
-  Destination borderless inputs with a round brand Search button attached at its right end),
-  a thin divider, then unlabeled Departure (`datetime-local`) and Load (plain number input with
-  an `lb` `InputGroup` suffix — no stepper) fields aligned with the pill, all in one wrapping `<form>`
+  style, all fields always visible inline — no dropdown): one pill containing Origin ⇄
+  Destination, a custom Departure picker button, and Load (plain number input with an `lb`
+  `InputGroup` suffix — no stepper), each `flex="1"` at equal width with borderless inputs
+  in a wide (`max-w: 72rem`) pill; text centering is enforced by
+  `.trip-search-pill input { text-align: center !important; }` in `App.css` because the
+  `textAlign` style prop alone can lose to the Chakra input recipe in some browsers. The
+  departure control is a centered text button (formatted via `formatEta`, placeholder
+  "Departure time" when unset) opening a small popover with native date/time draft inputs
+  and Apply/Cancel — native `datetime-local` cannot be used here because its shadow segments
+  ignore both `text-align` and `placeholder`. A round brand Search button sits at the pill's
+  right end, all in one wrapping `<form>`
   (`.trip-search-bar`). Validates all fields, toasts errors, runs the mutation and stores
   results. The wrapper remounts the inner form keyed by `response.request_id` after each
   search to sync fields.
