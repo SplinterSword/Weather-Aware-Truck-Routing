@@ -1,0 +1,44 @@
+name: Deploy Backend to Google Cloud
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'backend/**'
+    branches:
+      - 'main'
+
+jobs:
+  deploy:
+    name: deploy-backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v2
+
+      - id: 'auth'
+        uses: 'google-github-actions/auth@v2'
+        with:
+          credentials_json: '${{ secrets.GCP_CREDENTIALS }}'
+
+      - name: 'Set up Cloud SDK'
+        uses: 'google-github-actions/setup-gcloud@v2'
+
+      - name: 'Build and Deploy Image To Artifact Registry'
+        run: |
+          cd backend
+          gcloud builds submit --tag asia-south2-docker.pkg.dev/my-backends-459605/weather-truck-repo/backend:latest --quiet
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy weather-map-backend\
+            --image asia-south2-docker.pkg.dev/my-backends-459605/weather-truck-repo/backend:latest \
+            --region asia-south2 \
+            --allow-unauthenticated \
+            --project my-backends-459605 \
+            --max-instances=20 \
+            --min-instances=0 \
+            --port=8000 \
+            --set-env-vars "DJANGO_DEBUG=False,DJANGO_ALLOWED_HOSTS=.run.app,CORS_ALLOWED_ORIGINS=${{ vars.FRONTEND_ORIGIN }},GRAPHHOPPER_PROFILE=car" \
+            --set-secrets "DJANGO_SECRET_KEY=django-secret-key:latest,GRAPHHOPPER_API_KEY=graphhopper-api-key:latest"
