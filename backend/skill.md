@@ -36,7 +36,8 @@ section is only a summary. In short:
 ## 1. Project Overview
 
 - **Repository / product name:** `Weather-Aware-Truck-Routing`.
-- **One-line description (root `README.md`):** "Weather Aware Truck Routing".
+- **One-line description (root `README.md`):** full-stack weather-aware truck routing app
+  (3 truck routes, per-checkpoint weather risk, recommendation, 0–48 h heatmap).
 - **Shape:** full-stack application with a Python/Django backend (`backend/`) and a
   React/Vite frontend (`frontend/`). The halves are connected by one JSON endpoint,
   `POST /api/routes` (Django Ninja), implementing the locked contract in
