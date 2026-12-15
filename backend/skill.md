@@ -95,6 +95,8 @@ All paths are relative to the repository root. `BASE_DIR` inside Django resolves
 
 ```
 backend/
+├── .dockerignore            # excludes .env, .venv/, db.sqlite3, caches, .git
+├── Dockerfile               # python:3.12-slim + uv sync + non-root gunicorn image
 ├── .env                     # local secrets (gitignored) — GRAPHHOPPER_API_KEY etc.; DO NOT COMMIT
 ├── .env.example             # committed template of required env vars (no values)
 ├── .gitignore               # .env, .venv/, __pycache__/, *.py[cod], db.sqlite3
@@ -440,6 +442,11 @@ This is easy to trip over — read carefully.
     ("Minutely API request limit exceeded"), which surfaces as a 502. Each plan
     makes ~9–10 batched weather calls; wait a minute or cache across requests if
     this becomes common.
+16. **Docker image:** `backend/Dockerfile` builds (verified with `docker build`).
+    Its `CMD` runs gunicorn, which is **not a dependency yet** — add it with
+    `uv add gunicorn` before running the container. The image needs platform env
+    vars (`DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`,
+    `GRAPHHOPPER_API_KEY`); it contains no `.env` or database.
 
 ---
 

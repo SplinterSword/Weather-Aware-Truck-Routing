@@ -1,0 +1,16 @@
+# Secrets and local config
+.env
+.env.*
+
+# Local environment and build artifacts
+.venv/
+db.sqlite3
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# VCS
+.git/
