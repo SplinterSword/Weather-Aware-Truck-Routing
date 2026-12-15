@@ -9,6 +9,11 @@ checkpoint's ETA, a recommended route and a 0–48 h corridor weather heatmap.
 For architecture, algorithms, the API contract and deployment details, see
 [technical_documentation.md](technical_documentation.md).
 
+## Links
+
+- **Live app:** https://weather-aware-truck-routing-phi-five.vercel.app/
+- **Loom walkthrough:** _coming soon_
+
 ## Features
 
 - Origin/destination autocomplete
