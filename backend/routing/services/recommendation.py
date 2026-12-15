@@ -7,6 +7,8 @@ you cannot drive should never win); then the PDF order applies.
 
 from typing import Any
 
+_RISK_ORDER = ("low", "moderate", "high", "severe", "no_travel")
+
 
 def _rank_key(route: dict[str, Any]) -> tuple:
     summary = route["summary"]
@@ -20,8 +22,34 @@ def _rank_key(route: dict[str, Any]) -> tuple:
     )
 
 
-def _reason(route: dict[str, Any]) -> str:
+def _worst_level(route: dict[str, Any]) -> str:
+    """Highest risk level with any miles on this route ('low' if none)."""
+    risk_miles = route["summary"]["risk_miles"]
+    present = [level for level in _RISK_ORDER if risk_miles[level] > 0]
+    return present[-1] if present else "low"
+
+
+def _reason(route: dict[str, Any], routes: list[dict[str, Any]]) -> str:
     summary = route["summary"]
+
+    if len(routes) > 1:
+        levels = {_worst_level(other) for other in routes}
+        if len(levels) == 1:
+            level = next(iter(levels)).replace("_", "-")
+            return (
+                f"All routes have the same worst weather risk ({level}); "
+                f"{route['label']} is recommended (average risk "
+                f"{summary['average_risk']:.2f}, {summary['duration_min']} min)."
+            )
+        if max(_RISK_ORDER.index(level) for level in levels) <= _RISK_ORDER.index(
+            "moderate"
+        ):
+            return (
+                f"No route has high-risk weather; {route['label']} is recommended "
+                f"(average risk {summary['average_risk']:.2f}, "
+                f"{summary['duration_min']} min)."
+            )
+
     risk_miles = summary["risk_miles"]
     concerns = [
         f"{risk_miles[level]:g} mi {label}"
@@ -44,4 +72,4 @@ def recommend(routes: list[dict[str, Any]]) -> tuple[str, str]:
     if not routes:
         raise ValueError("recommend() needs at least one route")
     best = min(routes, key=_rank_key)
-    return best["id"], _reason(best)
+    return best["id"], _reason(best, routes)

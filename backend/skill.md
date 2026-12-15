@@ -127,7 +127,7 @@ backend/
 │   │   ├── __init__.py
 │   │   ├── forecast.py      # 25-mi corridor x 0-48 h heatmap cells (intensity + risk)
 │   │   ├── plan.py          # orchestration: geocode -> directions -> sampling/weather/risk -> response
-│   │   ├── recommendation.py# PDF ranking (no-travel -> severe -> high -> avg risk -> time) + reason
+│   │   ├── recommendation.py# PDF ranking (no-travel -> severe -> high -> avg risk -> time) + tie-aware reason
 │   │   ├── risk.py          # PDF weather thresholds + load rules -> risk level/reason
 │   │   ├── sampling.py      # shared mile-walker (points_at_miles) + checkpoint ETAs (pure)
 │   │   └── summary.py       # risk miles per level + average risk (pure)

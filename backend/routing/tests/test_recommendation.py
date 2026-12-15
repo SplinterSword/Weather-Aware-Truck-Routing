@@ -67,3 +67,32 @@ class RecommendTests(SimpleTestCase):
     def test_reason_without_concerns(self):
         _, reason = recommend([route("a")])
         self.assertIn("no high, severe or no-travel miles", reason)
+
+    def test_equal_worst_level_uses_tie_message(self):
+        best, reason = recommend([route("a", duration=900), route("b", duration=800)])
+        self.assertEqual(best, "b")
+        self.assertIn("same worst weather risk (low)", reason)
+        self.assertIn("B is recommended", reason)
+        self.assertNotIn("fastest", reason.lower())
+
+    def test_tie_message_does_not_hide_severe_mile_differences(self):
+        best, reason = recommend([route("a", severe=20), route("b", severe=5)])
+        self.assertEqual(best, "b")
+        self.assertIn("same worst weather risk (severe)", reason)
+
+    def test_no_high_risk_message_for_mixed_low_moderate(self):
+        moderate = route("a")
+        moderate["summary"]["risk_miles"]["moderate"] = 10
+        moderate["summary"]["average_risk"] = 0.1
+        best, reason = recommend([moderate, route("b", duration=900)])
+        # Lower average risk wins over the faster route.
+        self.assertEqual(best, "b")
+        self.assertIn("No route has high-risk weather", reason)
+
+    def test_high_risk_keeps_detailed_reason(self):
+        _, reason = recommend(
+            [route("a", severe=12, high=3), route("b", high=5)]
+        )
+        self.assertIn("Lowest weather risk:", reason)
+        self.assertIn("5 mi high", reason)
+        self.assertNotIn("same worst weather risk", reason)
