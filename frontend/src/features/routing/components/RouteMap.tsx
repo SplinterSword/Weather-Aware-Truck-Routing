@@ -333,20 +333,22 @@ export function RouteMap({
         )}
       </Map>
 
-      <Button
-        className="fit-routes"
-        size="xs"
-        variant="outline"
-        bg="bg.panel"
-        color="fg"
-        borderColor="border"
-        boxShadow="sm"
-        _hover={{ bg: 'bg.subtle' }}
-        onClick={fitRoutes}
-      >
-        <LuMaximize2 />
-        Fit routes
-      </Button>
+      {routes.length > 0 && (
+        <Button
+          className="fit-routes"
+          size="xs"
+          variant="outline"
+          bg="bg.panel"
+          color="fg"
+          borderColor="border"
+          boxShadow="sm"
+          _hover={{ bg: 'bg.subtle' }}
+          onClick={fitRoutes}
+        >
+          <LuMaximize2 />
+          Fit routes
+        </Button>
+      )}
     </Box>
   )
 }

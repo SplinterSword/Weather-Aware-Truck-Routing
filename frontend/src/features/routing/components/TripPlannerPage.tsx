@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { Badge, Box, Button, Flex, Text } from '@chakra-ui/react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useNavigate } from 'react-router'
 import { SAMPLE_INTERVALS, type SampleInterval } from '@/config/app'
 import { useRouteResults } from '../state/routeResultsContext'
 import { formatDuration, formatEta, RISK_COLORS, RISK_LABELS } from '../utils/format'
@@ -63,9 +62,8 @@ function MapLegend() {
   )
 }
 
-export function RouteResultsPage() {
-  const navigate = useNavigate()
-  const { response, request, clearResults } = useRouteResults()
+export function TripPlannerPage() {
+  const { response, request } = useRouteResults()
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null)
   const [interval, setInterval] = useState<SampleInterval>(25)
   const [hour, setHour] = useState(0)
@@ -89,13 +87,10 @@ export function RouteResultsPage() {
   })
   const [activePanel, setActivePanel] = useState<PanelId | null>(null)
 
-  if (!response) return null
-
-  const activeRouteId = selectedRouteId ?? response.recommended_route_id
-  const selectedRoute =
-    response.routes.find((route) => route.id === activeRouteId) ?? response.routes[0]
+  const activeRouteId = response ? (selectedRouteId ?? response.recommended_route_id) : ''
+  const selectedRoute = response?.routes.find((route) => route.id === activeRouteId) ?? response?.routes[0]
   const recommendedRoute =
-    response.routes.find((route) => route.id === response.recommended_route_id) ?? response.routes[0]
+    response?.routes.find((route) => route.id === response.recommended_route_id) ?? response?.routes[0]
 
   const setPanel = (id: PanelId, open: boolean) =>
     setOpenPanels((current) => ({ ...current, [id]: open }))
@@ -107,47 +102,49 @@ export function RouteResultsPage() {
     <Box className="results-page">
       <Box className="map-stage" ref={stageRef}>
         <RouteMap
-          routes={response.routes}
-          checkpoints={selectedRoute.sampling[interval]}
-          forecastCells={response.forecast.cells}
+          routes={response?.routes ?? []}
+          checkpoints={selectedRoute?.sampling[interval] ?? []}
+          forecastCells={response?.forecast.cells ?? []}
           selectedRouteId={activeRouteId}
-          recommendedRouteId={response.recommended_route_id}
+          recommendedRouteId={response?.recommended_route_id ?? ''}
           hour={hour}
           visibleLayers={visibleLayers}
         />
 
-        <MapLayerControl visibleLayers={visibleLayers} onToggle={toggleLayer} />
+        {response && <MapLayerControl visibleLayers={visibleLayers} onToggle={toggleLayer} />}
 
-        <Flex className="panel-toggles no-scrollbar" gap="2" wrap="nowrap" justify="start">
-          <AnimatePresence initial={false} mode="popLayout">
-            {(Object.keys(PANEL_LABELS) as PanelId[])
-              .filter((id) => !openPanels[id])
-              .map((id) => (
-                <MotionButton
-                  key={id}
-                  size="sm"
-                  variant="outline"
-                  bg="bg.panel"
-                  color="fg"
-                  borderColor="border"
-                  boxShadow="sm"
-                  _hover={{ bg: 'bg.subtle' }}
-                  initial={{ opacity: 0, x: -12, scale: 0.95 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: -12, scale: 0.95 }}
-                  whileHover={{ scale: 1.04 }}
-                  whileTap={{ scale: 0.96 }}
-                  transition={{ duration: 0.16 }}
-                  onClick={() => setPanel(id, true)}
-                >
-                  {PANEL_LABELS[id]}
-                </MotionButton>
-              ))}
-          </AnimatePresence>
-        </Flex>
+        {response && (
+          <Flex className="panel-toggles no-scrollbar" gap="2" wrap="nowrap" justify="start">
+            <AnimatePresence initial={false} mode="popLayout">
+              {(Object.keys(PANEL_LABELS) as PanelId[])
+                .filter((id) => !openPanels[id])
+                .map((id) => (
+                  <MotionButton
+                    key={id}
+                    size="sm"
+                    variant="outline"
+                    bg="bg.panel"
+                    color="fg"
+                    borderColor="border"
+                    boxShadow="sm"
+                    _hover={{ bg: 'bg.subtle' }}
+                    initial={{ opacity: 0, x: -12, scale: 0.95 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: -12, scale: 0.95 }}
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={{ duration: 0.16 }}
+                    onClick={() => setPanel(id, true)}
+                  >
+                    {PANEL_LABELS[id]}
+                  </MotionButton>
+                ))}
+            </AnimatePresence>
+          </Flex>
+        )}
 
         <AnimatePresence initial={false}>
-          {openPanels.recommendation && (
+          {response && recommendedRoute && openPanels.recommendation && (
             <FloatingPanel
               key="recommendation"
               title="Recommendation"
@@ -172,7 +169,7 @@ export function RouteResultsPage() {
             </FloatingPanel>
           )}
 
-          {openPanels.routes && (
+          {response && openPanels.routes && (
             <FloatingPanel
               key="routes"
               title="Routes & sampling"
@@ -234,22 +231,10 @@ export function RouteResultsPage() {
                   ))}
                 </Box>
               </Box>
-
-              <Button
-                variant="outline"
-                size="sm"
-                mt="4"
-                onClick={() => {
-                  clearResults()
-                  navigate('/')
-                }}
-              >
-                New search
-              </Button>
             </FloatingPanel>
           )}
 
-          {openPanels.checkpoints && (
+          {response && selectedRoute && openPanels.checkpoints && (
             <FloatingPanel
               key="checkpoints"
               title={`${selectedRoute.label} checkpoints`}
@@ -267,7 +252,7 @@ export function RouteResultsPage() {
             </FloatingPanel>
           )}
 
-          {openPanels.forecast && (
+          {response && openPanels.forecast && (
             <FloatingPanel
               key="forecast"
               title="Weather forecast heatmap"

@@ -1,25 +1,14 @@
-import { Box, Flex, Heading, Text } from '@chakra-ui/react'
-import { Outlet, useLocation } from 'react-router'
+import { Box, Flex } from '@chakra-ui/react'
+import { Outlet } from 'react-router'
 import { ColorModeButton } from '@/components/ui/color-mode'
-import { ResultHeaderForm } from '@/features/routing/components/ResultHeaderForm'
+import { TripSearchBar } from '@/features/routing/components/TripSearchBar'
 
 export function AppLayout() {
-  const { pathname } = useLocation()
-  const showHeaderForm = pathname.startsWith('/results')
-
   return (
     <Flex className="app-shell" direction="column" minH="100vh" bg="bg" color="fg">
-      <Box as="header" className="app-header" bg="bg.panel">
+      <Box as="header" className="app-header" bg="bg.panel" position="relative">
         <Flex align="center" justify="space-between" gap="4" wrap="wrap">
-          <Box>
-            <Heading size="md" color="fg">
-              Weather-Aware Truck Routing
-            </Heading>
-            <Text fontSize="sm" color="fg.muted">
-              Safer routes from weather, load weight and travel time
-            </Text>
-          </Box>
-          {showHeaderForm && <ResultHeaderForm />}
+          <TripSearchBar />
           <ColorModeButton />
         </Flex>
       </Box>

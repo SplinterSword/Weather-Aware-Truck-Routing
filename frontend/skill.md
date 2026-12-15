@@ -39,13 +39,14 @@ section is only a summary. In short:
 - **Maturity:** **working frontend implementation** driven by `fs-assessment-spotter.pdf`
   (spec read via `pdftotext`; see §10). The user asked to focus on the frontend only.
 - **What exists now:**
-  - A route-request form: origin, destination, departure date/time, load weight.
+  - Single screen (`/`, Google-Maps style): a branding-free header search bar with all trip
+    fields inline (origin ⇄ destination, departure, load weight, Search — no dropdown); the
+    map is always mounted and route panels appear after searching.
   - A mocked route-planning API returning 3 routes, all 10/25/50-mile checkpoint sets,
     weather/risk per checkpoint, recommendation, and hourly forecast cells for 0–48 h.
-  - A results page: route cards, recommendation banner, sampling-interval toggle,
-    checkpoint list, MapLibre map with 3 route lines, risk-colored checkpoints, waypoints
-    and a forecast heatmap filtered by an hour slider.
-  - Two guarded routes (`/` and `/results`) via React Router.
+  - Route cards, recommendation banner, sampling-interval toggle, checkpoint list, MapLibre
+    map with 3 route lines, risk-colored checkpoints, waypoints and a forecast heatmap
+    filtered by an hour slider (shown as floating panels once results exist).
 - **Relationship to backend:** the API contract is **locked and approved by the user** (§8),
   but the Django backend has no endpoints yet. Until `VITE_API_URL` is set, the frontend
   uses deterministic fixtures. No CORS/proxy is configured. Backend work is out of scope.
@@ -61,7 +62,7 @@ section is only a summary. In short:
 | Build tool / dev server | **Vite 8.4.2** | `vite`, `@vitejs/plugin-react` 6.3.0 |
 | Styling | **Tailwind CSS 4.3.5** (`@tailwindcss/vite`), imported in `src/index.css`; app-shell rules in `src/App.css` | `@import "tailwindcss";` |
 | Component library | **Chakra UI 3.38.0** (+ `@emotion/react` 11.14.0) via a custom system (`createSystem(defaultConfig, config)`) | `src/config/theme.ts`, `src/components/ui/provider.tsx` |
-| Animation | **Framer Motion 15.0.2** (`motion.create`, `AnimatePresence`) | `FloatingPanel.tsx`, `RouteResultsPage.tsx` |
+| Animation | **Framer Motion 15.0.2** (`motion.create`, `AnimatePresence`) | `FloatingPanel.tsx`, `TripPlannerPage.tsx` |
 | Theming | **next-themes 0.4.6**, class-based dark mode (dark is the default); Spotter-inspired navy/teal semantic tokens; `ColorModeButton` in the header | `src/config/theme.ts`, `src/components/ui/use-color-mode.ts` |
 | Map rendering | **MapLibre GL JS 6.22.0** + **@vis.gl/react-maplibre 8.1.3** (declarative `<Map>/<Source>/<Layer>/<Popup>`) | `src/features/routing/components/RouteMap.tsx` |
 | Base map tiles | **OpenFreeMap** public instance — `positron` (light) / `dark` (dark), free, no API key | `src/config/app.ts` |
@@ -114,10 +115,9 @@ frontend/
     ├── utils/
     │   └── error.ts          # global getErrorMessage()
     ├── layouts/
-    │   └── AppLayout.tsx     # header (title + results-page location form + ColorModeButton) + <Outlet/>
+    │   └── AppLayout.tsx     # header (TripSearchBar + ColorModeButton, no branding) + <Outlet/>
     ├── routes/
-    │   ├── index.ts          # createBrowserRouter route table (no JSX)
-    │   └── ResultsGuard.tsx  # redirects to "/" when no results in context
+    │   └── index.ts          # createBrowserRouter route table (no JSX): single index route
     └── features/
         └── routing/          # the entire routing feature is co-located here
             ├── types.ts      # LOCKED API contract types (see §8)
@@ -131,13 +131,12 @@ frontend/
             ├── utils/
             │   └── format.ts   # feature-specific risk colors/labels, ETA/duration formatting
             └── components/
-                ├── RouteRequestPage.tsx
-                ├── RouteResultsPage.tsx
+                ├── TripPlannerPage.tsx  # single-screen map page (panels appear after search)
+                ├── TripSearchBar.tsx    # header search pill + labeled departure/load fields
                 ├── FloatingPanel.tsx    # reusable animated, draggable closable overlay panel
                 ├── MapLayerControl.tsx  # grouped Routes/Checkpoints/Heatmap switches
                 ├── RouteCard.tsx
                 ├── CheckpointList.tsx
-                ├── ResultHeaderForm.tsx  # header origin/destination changer (results page)
                 ├── ForecastSlider.tsx
                 └── RouteMap.tsx
 ```
@@ -162,11 +161,11 @@ frontend/
   semantic tokens (`bg`, `bg.subtle`, `bg.muted`, `bg.panel`, `fg`, `fg.muted`, `border`,
   `border.subtle`, `brand.*`) with distinct `_light`/`_dark` values. Dark is the primary mode.
   Consume via tokens (`bg="bg.panel"`, `colorPalette="brand"`) — do not hardcode hex in UI code.
-- **`src/routes/index.ts`** — `createBrowserRouter` with `AppLayout` as the parent and
-  `index` (`RouteRequestPage`), `results` (`ResultsGuard`) and `*` (redirect) children.
-- **`src/routes/ResultsGuard.tsx`** — if `useRouteResults().response` is null, `<Navigate to="/" replace/>`.
-- **`src/layouts/AppLayout.tsx`** — header with product name, `ColorModeButton`, and (on
-  `/results` only) the feature's `ResultHeaderForm`; `<Outlet/>` in main.
+- **`src/routes/index.ts`** — `createBrowserRouter` with `AppLayout` as the parent and a
+  single `index` route (`TripPlannerPage`); `*` redirects to `/`. There is no separate form
+  or results screen (single-screen app).
+- **`src/layouts/AppLayout.tsx`** — header with the feature's `TripSearchBar` and
+  `ColorModeButton` (no branding text); `<Outlet/>` in main.
 - **`src/features/routing/types.ts`** — `RouteRequest`, `RouteResponse`, `RouteOption`,
   `Checkpoint`, `ForecastCell`, `RiskLevel`, `Waypoint`, `WeatherSample`, `RouteSummary`.
 - **`src/features/routing/api/client.ts`** — `fetchRoutes()`: in mock mode waits ~650 ms and
@@ -178,14 +177,21 @@ frontend/
 - **`src/features/routing/state/*`** — in-memory last request/response shared across routes.
 - **`src/features/routing/utils/format.ts`** — `RISK_COLORS`, `RISK_LABELS`,
   `formatDuration()`, `formatEta()`.
-- **`src/features/routing/components/RouteRequestPage.tsx`** — native `<form>` with Chakra
-  `Field`/`Input`/`NumberInput`; validates inputs, toasts errors, calls the mutation, stores
-  results and navigates to `/results`.
-- **`src/features/routing/components/RouteResultsPage.tsx`** — full-bleed map with four
-  closable floating panels (recommendation, routes + sampling, checkpoints, forecast slider)
-  inside one `AnimatePresence`; a top-left toggle stack (also animated) reopens closed panels.
-  Owns `visibleLayers` state for the map-layer control and renders the risk/heatmap legend
-  under the forecast slider.
+- **`src/features/routing/components/TripSearchBar.tsx`** — the header search UI (Google-Maps
+  style, all fields always visible inline — no dropdown): a locations pill (Origin ⇄
+  Destination borderless inputs with a round brand Search button attached at its right end),
+  a thin divider, then labeled Departure (`datetime-local`) and Load (plain number input with
+  an `lb` `InputGroup` suffix — no stepper) fields, all in one wrapping `<form>`
+  (`.trip-search-bar`). Validates all fields, toasts errors, runs the mutation and stores
+  results. The wrapper remounts the inner form keyed by `response.request_id` after each
+  search to sync fields.
+- **`src/features/routing/components/TripPlannerPage.tsx`** — the single screen: full-bleed
+  map always mounted (base map before any search; `FitBounds` uses a default US bounds until
+  routes exist). Once results exist it shows four closable floating panels (recommendation,
+  routes + sampling, checkpoints, forecast slider) inside one `AnimatePresence`, the
+  single-line top-left toggle row (also animated) to reopen closed panels, the map-layer
+  control, and the risk/heatmap legend under the forecast slider. Owns `visibleLayers`,
+  panel offsets, and active-panel state. There is no "New search" reset — edit via the header.
 - **`src/features/routing/components/FloatingPanel.tsx`** — reusable map-style overlay: title,
   close button, position class (`top-left`, `top-center`, `right`, `bottom-center`) and a
   scrollable body using the shared `no-scrollbar` utility. The outer element carries the CSS
@@ -196,12 +202,12 @@ frontend/
   `dragElastic={0.15}`, `dragMomentum={false}`. The settled motion values (`x`/`y` via
   `useMotionValue`, reported after a 150 ms debounce once dragging has occurred — never raw
   pointer deltas, which would reopen off-screen after an extreme drag) are stored per panel
-  by `RouteResultsPage` so close/reopen restores the position; the header also brings the
+  by `TripPlannerPage` so close/reopen restores the position; the header also brings the
   panel to front (`active` → z-index 30). Do not put `x/y` in `exit` —
   it would snap a dragged panel home while fading.
 - **`src/features/routing/components/MapLayerControl.tsx`** — grouped bottom-left switches for
   the Routes / Checkpoints / Heatmap map layers (with On/Off indicators). Distinct from the
-  panel open/close toggles; `RouteResultsPage` owns the visibility state.
+  panel open/close toggles; `TripPlannerPage` owns the visibility state.
 - **`src/features/routing/components/RouteMap.tsx`** — declarative MapLibre map. Base style
   follows color mode (`positron`/`dark`); GeoJSON sources for routes (casing + line, selected
   teal, recommended thicker), checkpoints (risk-colored circles, hover enlarges, click → popup
@@ -211,10 +217,6 @@ frontend/
   `MapRef`. Waypoint labels must set `text-font: ['Noto Sans Regular']` — the default font
   404s on OpenFreeMap. `workerUrl` from
   `maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url` is passed to `<Map workerUrl=...>`.
-- **`src/features/routing/components/ResultHeaderForm.tsx`** — compact Origin ⇄ Destination
-  form rendered by `AppLayout` in the header on `/results` only. Reuses the current departure
-  time/load, re-runs the mutation and updates results in place (no navigation). The wrapper
-  remounts the inner form keyed by `response.request_id` to sync inputs after each search.
 - **`src/features/routing/components/ForecastSlider.tsx`** — Chakra `Slider.Root` 0–48 h,
   shows `+Nh from departure`.
 - **`src/components/ui/color-mode.tsx` / `use-color-mode.ts` / `toaster.tsx` /
@@ -280,18 +282,19 @@ bun run lint         # eslint .
   `filter` on the selected hour; moving the slider shows departure + selected hour weather.
 - Recommendation is supplied by the API (`recommended_route_id`, `recommendation_reason`);
   the frontend does not recompute risk (backend owns the rules).
-- **Google-Maps-style overlays (user-directed):** the results page is a full-bleed map; all
+- **Google-Maps-style overlays (user-directed):** the planner page is a full-bleed map; all
   UI is in four closable floating panels. Closed panels reappear as labeled toggle buttons
   in a single **top-left row** (never wraps; the row scrolls horizontally with hidden
   scrollbars on narrow screens), above the routes panel. Panels are positioned by
   `floating-panel--*` classes in `App.css`. Centered panels use `left: 0; right: 0;
   margin-inline: auto` (not `translateX(-50%)`) so Framer Motion owns the transform. Panels are
   **draggable by their header** (grab cursor, constrained to the map stage); positions persist
-  per panel across close/reopen for the lifetime of the results page, and the dragged panel
+  per panel across close/reopen for the lifetime of the planner page, and the dragged panel
   comes to the front. The Map layers control and Fit button are intentionally not draggable.
-  Locations can be changed in place from the header form on `/results` (departure/load carry
-  over); in mock mode only labels/summaries change — geometry is the fixed Chicago→Dallas
-  fixture until the backend geocodes.
+  Locations, departure time, and load weight can be changed in place from the header search
+  bar (all fields always visible inline); in mock mode only labels/summaries change — geometry is the fixed
+  Chicago→Dallas fixture until the backend geocodes. The app is single-screen: the map is
+  always mounted and panels only appear once results exist.
 - **Framer Motion:** panels fade/slide/scale in and out via `AnimatePresence` (stable keys per
   panel); toggle buttons fade/slide in on close and have hover/tap scale feedback. Keep
   `initial`/`animate`/`exit` on `FloatingPanel` so exit animations run.
@@ -401,7 +404,7 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
    routing/geocoding when the backend is available.
 7. **No tests or CI** — nothing enforces correctness beyond lint/build; add tests as features land.
 8. **Bundle size** — Vite warns about a >500 kB chunk (MapLibre). Acceptable for now; consider
-   lazy-loading `RouteResultsPage` if it becomes a problem.
+   lazy-loading `TripPlannerPage` if it becomes a problem.
 
 ---
 
