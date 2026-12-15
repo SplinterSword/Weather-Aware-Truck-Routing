@@ -125,6 +125,7 @@ backend/
 │   ├── schemas.py           # Ninja/Pydantic request+response schemas (locked contract)
 │   ├── services/
 │   │   ├── __init__.py
+│   │   ├── forecast.py      # 25-mi corridor x 0-48 h heatmap cells (intensity + risk)
 │   │   ├── plan.py          # orchestration: geocode -> directions -> sampling/weather/risk -> response
 │   │   ├── recommendation.py# PDF ranking (no-travel -> severe -> high -> avg risk -> time) + reason
 │   │   ├── risk.py          # PDF weather thresholds + load rules -> risk level/reason
@@ -133,6 +134,7 @@ backend/
 │   └── tests/
 │       ├── __init__.py
 │       ├── test_api.py                  # endpoint contract/error tests (clients mocked)
+│       ├── test_forecast.py             # corridor grid/intensity/risk tests (fake weather)
 │       ├── test_graphhopper_client.py   # geocode/directions mapping tests (fake session)
 │       ├── test_open_meteo.py           # weather batching/units/cache tests (fake session)
 │       ├── test_recommendation.py       # ranking tie-breaks + reason tests (pure)
