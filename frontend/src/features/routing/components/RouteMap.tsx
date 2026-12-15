@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Box, Flex, Text } from '@chakra-ui/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Box, Button, Flex, Text } from '@chakra-ui/react'
 import {
   Layer,
   Map,
@@ -12,15 +12,31 @@ import type {
   CircleLayerSpecification,
   HeatmapLayerSpecification,
   LineLayerSpecification,
+  MapRef,
   SymbolLayerSpecification,
 } from '@vis.gl/react-maplibre'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import * as maplibregl from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import { MAP_STYLE_URL } from '@/config/app'
+import { LuMaximize2 } from 'react-icons/lu'
+import { useColorMode } from '@/components/ui/use-color-mode'
+import { MAP_STYLES } from '@/config/app'
 import type { Bounds } from '@/types/geo'
 import type { Checkpoint, RouteOption } from '../types'
 import { formatEta, RISK_COLORS, RISK_LABELS } from '../utils/format'
+import type { MapLayerVisibility } from './MapLayerControl'
+
+const routeCasingStyle: LineLayerSpecification = {
+  id: 'route-casing',
+  type: 'line',
+  source: 'routes',
+  layout: { 'line-join': 'round', 'line-cap': 'round' },
+  paint: {
+    'line-color': ['case', ['get', 'selected'], '#072b33', '#33515a'],
+    'line-width': ['case', ['get', 'recommended'], 10, 6],
+    'line-opacity': ['case', ['get', 'selected'], 0.85, 0.5],
+  },
+}
 
 const routeLineStyle: LineLayerSpecification = {
   id: 'route-lines',
@@ -39,10 +55,10 @@ const checkpointStyle: CircleLayerSpecification = {
   type: 'circle',
   source: 'checkpoints',
   paint: {
-    'circle-radius': 6,
+    'circle-radius': ['case', ['==', ['get', 'mile'], ['get', 'hoveredMile']], 9, 6],
     'circle-color': ['get', 'color'],
     'circle-stroke-color': '#ffffff',
-    'circle-stroke-width': 2,
+    'circle-stroke-width': ['case', ['==', ['get', 'mile'], ['get', 'hoveredMile']], 3.5, 2],
   },
 }
 
@@ -52,18 +68,18 @@ const heatmapStyle: HeatmapLayerSpecification = {
   source: 'forecast',
   paint: {
     'heatmap-weight': ['get', 'intensity'],
-    'heatmap-intensity': 1.2,
-    'heatmap-radius': 28,
-    'heatmap-opacity': 0.7,
+    'heatmap-intensity': 1.6,
+    'heatmap-radius': 34,
+    'heatmap-opacity': 0.85,
     'heatmap-color': [
       'interpolate',
       ['linear'],
       ['heatmap-density'],
-      0, 'rgba(34,197,94,0)',
-      0.25, 'rgba(34,197,94,0.55)',
-      0.5, 'rgba(234,179,8,0.75)',
-      0.75, 'rgba(249,115,22,0.85)',
-      1, 'rgba(239,68,68,0.95)',
+      0, 'rgba(20,184,166,0)',
+      0.25, 'rgba(20,184,166,0.65)',
+      0.5, 'rgba(234,179,8,0.85)',
+      0.75, 'rgba(249,115,22,0.95)',
+      1, 'rgba(239,68,68,1)',
     ],
   },
 }
@@ -74,26 +90,9 @@ const waypointStyle: CircleLayerSpecification = {
   source: 'waypoints',
   paint: {
     'circle-radius': 8,
-    'circle-color': '#1d4ed8',
+    'circle-color': '#2bb8ad',
     'circle-stroke-color': '#ffffff',
     'circle-stroke-width': 3,
-  },
-}
-
-const waypointLabelStyle: SymbolLayerSpecification = {
-  id: 'waypoint-labels',
-  type: 'symbol',
-  source: 'waypoints',
-  layout: {
-    'text-field': ['get', 'label'],
-    'text-size': 13,
-    'text-offset': [0, 1.4],
-    'text-anchor': 'top',
-  },
-  paint: {
-    'text-color': '#0f172a',
-    'text-halo-color': '#ffffff',
-    'text-halo-width': 1.5,
   },
 }
 
@@ -122,6 +121,7 @@ interface RouteMapProps {
   selectedRouteId: string
   recommendedRouteId: string
   hour: number
+  visibleLayers: MapLayerVisibility
 }
 
 export function RouteMap({
@@ -131,8 +131,41 @@ export function RouteMap({
   selectedRouteId,
   recommendedRouteId,
   hour,
+  visibleLayers,
 }: RouteMapProps) {
+  const { colorMode } = useColorMode()
+  const mapRef = useRef<MapRef | null>(null)
   const [popup, setPopup] = useState<{ lng: number; lat: number; checkpoint: Checkpoint } | null>(null)
+  const [hoveredMile, setHoveredMile] = useState<number | null>(null)
+
+  const isDark = colorMode === 'dark'
+
+  const waypointLabelStyle = useMemo<SymbolLayerSpecification>(
+    () => ({
+      id: 'waypoint-labels',
+      type: 'symbol',
+      source: 'waypoints',
+      layout: {
+        'text-field': ['get', 'label'],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 13,
+        'text-offset': [0, 1.4],
+        'text-anchor': 'top',
+      },
+      paint: isDark
+        ? {
+            'text-color': '#e6f4f4',
+            'text-halo-color': '#0d1116',
+            'text-halo-width': 1.5,
+          }
+        : {
+            'text-color': '#0f172a',
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.5,
+          },
+    }),
+    [isDark],
+  )
 
   const routesData = useMemo<FeatureCollection<LineString>>(
     () => ({
@@ -141,7 +174,7 @@ export function RouteMap({
         type: 'Feature',
         properties: {
           label: route.label,
-          color: route.id === selectedRouteId ? '#2563eb' : '#94a3b8',
+          color: route.id === selectedRouteId ? '#2bb8ad' : '#8fa3ad',
           recommended: route.id === recommendedRouteId,
           selected: route.id === selectedRouteId,
         },
@@ -158,12 +191,13 @@ export function RouteMap({
         type: 'Feature',
         properties: {
           mile: checkpoint.mile,
+          hoveredMile,
           color: RISK_COLORS[checkpoint.risk],
         },
         geometry: { type: 'Point', coordinates: [checkpoint.lng, checkpoint.lat] },
       })),
     }),
-    [checkpoints],
+    [checkpoints, hoveredMile],
   )
 
   const forecastData = useMemo<FeatureCollection<Point>>(
@@ -209,15 +243,32 @@ export function RouteMap({
     ]
   }, [routes])
 
+  function fitRoutes() {
+    const [west, south, east, north] = bounds
+    mapRef.current?.getMap().fitBounds(
+      [
+        [west, south],
+        [east, north],
+      ],
+      { padding: 48, maxZoom: 9, duration: 600 },
+    )
+  }
+
   return (
     <Box className="map-container">
       <Map
+        ref={mapRef}
         mapLib={maplibregl}
         workerUrl={workerUrl}
-        mapStyle={MAP_STYLE_URL}
+        mapStyle={isDark ? MAP_STYLES.dark : MAP_STYLES.light}
         initialViewState={{ longitude: -92, latitude: 37, zoom: 4 }}
-        interactiveLayerIds={['checkpoints-layer']}
-        cursor={popup ? 'pointer' : 'auto'}
+        interactiveLayerIds={visibleLayers.checkpoints ? ['checkpoints-layer'] : undefined}
+        cursor={hoveredMile !== null || popup ? 'pointer' : 'auto'}
+        onMouseMove={(event) => {
+          const feature = event.features?.[0]
+          setHoveredMile(feature ? Number(feature.properties?.mile) : null)
+        }}
+        onMouseLeave={() => setHoveredMile(null)}
         onClick={(event) => {
           const feature = event.features?.[0]
           if (!feature) {
@@ -233,22 +284,31 @@ export function RouteMap({
         <FitBounds bounds={bounds} />
         <NavigationControl position="top-right" />
 
-        <Source id="forecast" type="geojson" data={forecastData}>
-          <Layer {...heatmapStyle} filter={['==', ['get', 'hour'], hour]} />
-        </Source>
+        {visibleLayers.heatmap && (
+          <Source id="forecast" type="geojson" data={forecastData}>
+            <Layer {...heatmapStyle} filter={['==', ['get', 'hour'], hour]} />
+          </Source>
+        )}
 
-        <Source id="routes" type="geojson" data={routesData}>
-          <Layer {...routeLineStyle} />
-        </Source>
+        {visibleLayers.routes && (
+          <>
+            <Source id="routes" type="geojson" data={routesData}>
+              <Layer {...routeCasingStyle} />
+              <Layer {...routeLineStyle} />
+            </Source>
 
-        <Source id="waypoints" type="geojson" data={waypointsData}>
-          <Layer {...waypointStyle} />
-          <Layer {...waypointLabelStyle} />
-        </Source>
+            <Source id="waypoints" type="geojson" data={waypointsData}>
+              <Layer {...waypointStyle} />
+              <Layer {...waypointLabelStyle} />
+            </Source>
+          </>
+        )}
 
-        <Source id="checkpoints" type="geojson" data={checkpointsData}>
-          <Layer {...checkpointStyle} />
-        </Source>
+        {visibleLayers.checkpoints && (
+          <Source id="checkpoints" type="geojson" data={checkpointsData}>
+            <Layer {...checkpointStyle} />
+          </Source>
+        )}
 
         {popup && (
           <Popup
@@ -272,6 +332,21 @@ export function RouteMap({
           </Popup>
         )}
       </Map>
+
+      <Button
+        className="fit-routes"
+        size="xs"
+        variant="outline"
+        bg="bg.panel"
+        color="fg"
+        borderColor="border"
+        boxShadow="sm"
+        _hover={{ bg: 'bg.subtle' }}
+        onClick={fitRoutes}
+      >
+        <LuMaximize2 />
+        Fit routes
+      </Button>
     </Box>
   )
 }

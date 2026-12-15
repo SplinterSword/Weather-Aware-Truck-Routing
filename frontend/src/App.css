@@ -25,7 +25,10 @@
   max-width: 34rem;
   padding: 2rem;
   border-width: 1px;
+  border-color: var(--chakra-colors-border);
   border-radius: 0.75rem;
+  background: var(--chakra-colors-bg-panel);
+  color: var(--chakra-colors-fg);
 }
 
 .results-page {
@@ -42,9 +45,25 @@
 }
 
 .map-container {
+  position: relative;
   width: 100%;
   height: 100%;
   min-height: 0;
+}
+
+.fit-routes {
+  position: absolute;
+  bottom: 3.25rem;
+  right: 1rem;
+  z-index: 20;
+}
+
+.layer-control {
+  position: absolute;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 15;
+  width: min(13rem, calc(100vw - 2rem));
 }
 
 .floating-panel {
@@ -53,7 +72,7 @@
 }
 
 .floating-panel--top-left {
-  top: 5.5rem;
+  top: 9.5rem;
   left: 1rem;
   width: min(25rem, calc(100vw - 2rem));
 }
@@ -91,11 +110,11 @@
 }
 
 .floating-panel--top-left .floating-panel__body {
-  max-height: min(62vh, 34rem);
+  max-height: min(44vh, 28rem);
 }
 
 .floating-panel--right .floating-panel__body {
-  max-height: min(70vh, 38rem);
+  max-height: min(52vh, 30rem);
 }
 
 .panel-toggles {
@@ -127,14 +146,23 @@
   }
 
   .floating-panel--top-left {
-    top: 7rem;
+    top: 9rem;
     width: min(22rem, calc(100vw - 2rem));
   }
 
   .floating-panel--right {
     top: auto;
-    bottom: 6.5rem;
-    width: min(20rem, calc(100vw - 2rem));
+    bottom: 14.5rem;
+    width: min(19rem, calc(100vw - 2rem));
+  }
+
+  .floating-panel--right .floating-panel__body {
+    max-height: 38vh;
+  }
+
+  .layer-control {
+    bottom: 14.5rem;
+    width: min(11rem, calc(100vw - 2rem));
   }
 
   .floating-panel--bottom-center {
@@ -143,5 +171,10 @@
 
   .panel-toggles {
     max-width: calc(100vw - 2rem);
+  }
+
+  .fit-routes {
+    bottom: auto;
+    top: 7.75rem;
   }
 }

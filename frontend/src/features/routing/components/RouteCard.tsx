@@ -30,7 +30,7 @@ export function RouteCard({ route, recommended, selected, onSelect }: RouteCardP
     >
       <Flex justify="space-between" align="center" gap="2">
         <Text fontWeight="semibold">{route.label}</Text>
-        {recommended && <Badge colorPalette="green">Recommended</Badge>}
+        {recommended && <Badge colorPalette="brand">Recommended</Badge>}
       </Flex>
       <Text fontSize="sm" color="fg.muted" mt="1">
         {route.summary.distance_mi} mi · {formatDuration(route.summary.duration_min)} · avg risk{' '}

@@ -4,10 +4,12 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router'
 import { SAMPLE_INTERVALS, type SampleInterval } from '@/config/app'
 import { useRouteResults } from '../state/routeResultsContext'
-import { formatDuration, formatEta } from '../utils/format'
+import { formatDuration, formatEta, RISK_COLORS, RISK_LABELS } from '../utils/format'
+import type { RiskLevel } from '../types'
 import { CheckpointList } from './CheckpointList'
 import { FloatingPanel } from './FloatingPanel'
 import { ForecastSlider } from './ForecastSlider'
+import { MapLayerControl, type MapLayerId, type MapLayerVisibility } from './MapLayerControl'
 import { RouteCard } from './RouteCard'
 import { RouteMap } from './RouteMap'
 
@@ -22,6 +24,45 @@ const PANEL_LABELS: Record<PanelId, string> = {
 
 const MotionButton = motion.create(Button)
 
+const LEGEND_RISKS: RiskLevel[] = ['low', 'moderate', 'high', 'severe', 'no_travel']
+
+function MapLegend() {
+  return (
+    <Box mt="3">
+      <Flex gap="3" wrap="wrap" align="center">
+        {LEGEND_RISKS.map((risk) => (
+          <Flex key={risk} align="center" gap="1">
+            <Box boxSize="2.5" borderRadius="full" style={{ backgroundColor: RISK_COLORS[risk] }} flexShrink="0" />
+            <Text fontSize="xs" color="fg.muted">
+              {RISK_LABELS[risk]}
+            </Text>
+          </Flex>
+        ))}
+      </Flex>
+      <Flex align="center" gap="2" mt="2">
+        <Text fontSize="xs" color="fg.muted">
+          Low
+        </Text>
+        <Box
+          flex="1"
+          height="2"
+          borderRadius="full"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(20,184,166,0), rgba(20,184,166,0.65), rgba(234,179,8,0.85), rgba(249,115,22,0.95), rgba(239,68,68,1))',
+          }}
+        />
+        <Text fontSize="xs" color="fg.muted">
+          High
+        </Text>
+      </Flex>
+      <Text fontSize="xs" color="fg.muted" mt="1">
+        Heatmap intensity
+      </Text>
+    </Box>
+  )
+}
+
 export function RouteResultsPage() {
   const navigate = useNavigate()
   const { response, request, clearResults } = useRouteResults()
@@ -33,6 +74,11 @@ export function RouteResultsPage() {
     routes: true,
     checkpoints: true,
     forecast: true,
+  })
+  const [visibleLayers, setVisibleLayers] = useState<MapLayerVisibility>({
+    routes: true,
+    checkpoints: true,
+    heatmap: true,
   })
 
   if (!response) return null
@@ -46,6 +92,9 @@ export function RouteResultsPage() {
   const setPanel = (id: PanelId, open: boolean) =>
     setOpenPanels((current) => ({ ...current, [id]: open }))
 
+  const toggleLayer = (id: MapLayerId) =>
+    setVisibleLayers((current) => ({ ...current, [id]: !current[id] }))
+
   return (
     <Box className="results-page">
       <Box className="map-stage">
@@ -56,7 +105,10 @@ export function RouteResultsPage() {
           selectedRouteId={activeRouteId}
           recommendedRouteId={response.recommended_route_id}
           hour={hour}
+          visibleLayers={visibleLayers}
         />
+
+        <MapLayerControl visibleLayers={visibleLayers} onToggle={toggleLayer} />
 
         <Flex className="panel-toggles" gap="2" wrap="wrap" justify="start">
           <AnimatePresence initial={false} mode="popLayout">
@@ -95,7 +147,7 @@ export function RouteResultsPage() {
               onClose={() => setPanel('recommendation', false)}
             >
               <Flex align="center" gap="2" wrap="wrap">
-                <Badge colorPalette="green">Recommended</Badge>
+                <Badge colorPalette="brand">Recommended</Badge>
                 <Text fontWeight="semibold">{recommendedRoute.label}</Text>
                 <Text fontSize="sm" color="fg.muted">
                   {formatDuration(recommendedRoute.summary.duration_min)} ·{' '}
@@ -140,7 +192,7 @@ export function RouteResultsPage() {
                       key={value}
                       size="sm"
                       variant={interval === value ? 'solid' : 'outline'}
-                      colorPalette="blue"
+                      colorPalette="brand"
                       onClick={() => setInterval(value)}
                     >
                       {value} mi
@@ -194,6 +246,7 @@ export function RouteResultsPage() {
               onClose={() => setPanel('forecast', false)}
             >
               <ForecastSlider hour={hour} onChange={setHour} />
+              <MapLegend />
             </FloatingPanel>
           )}
         </AnimatePresence>

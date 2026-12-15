@@ -109,7 +109,7 @@ export function RouteRequestPage() {
             </NumberInput.Root>
           </Field.Root>
 
-          <Button type="submit" colorPalette="blue" loading={mutation.isPending} size="lg" mt="2">
+          <Button type="submit" colorPalette="brand" loading={mutation.isPending} size="lg" mt="2">
             Generate routes
           </Button>
         </Flex>

@@ -60,11 +60,11 @@ section is only a summary. In short:
 | Runtime / UI lib | **React 19.3.1**, `react-dom` 19.3.1 | `package.json` |
 | Build tool / dev server | **Vite 8.4.2** | `vite`, `@vitejs/plugin-react` 6.3.0 |
 | Styling | **Tailwind CSS 4.3.5** (`@tailwindcss/vite`), imported in `src/index.css`; app-shell rules in `src/App.css` | `@import "tailwindcss";` |
-| Component library | **Chakra UI 3.38.0** (+ `@emotion/react` 11.14.0) via `ChakraProvider value={defaultSystem}` | `src/components/ui/provider.tsx` |
+| Component library | **Chakra UI 3.38.0** (+ `@emotion/react` 11.14.0) via a custom system (`createSystem(defaultConfig, config)`) | `src/config/theme.ts`, `src/components/ui/provider.tsx` |
 | Animation | **Framer Motion 15.0.2** (`motion.create`, `AnimatePresence`) | `FloatingPanel.tsx`, `RouteResultsPage.tsx` |
-| Theming | **next-themes 0.4.6**, class-based dark mode; `ColorModeButton` in the header | `src/components/ui/use-color-mode.ts` |
+| Theming | **next-themes 0.4.6**, class-based dark mode (dark is the default); Spotter-inspired navy/teal semantic tokens; `ColorModeButton` in the header | `src/config/theme.ts`, `src/components/ui/use-color-mode.ts` |
 | Map rendering | **MapLibre GL JS 6.22.0** + **@vis.gl/react-maplibre 8.1.3** (declarative `<Map>/<Source>/<Layer>/<Popup>`) | `src/features/routing/components/RouteMap.tsx` |
-| Base map tiles | **OpenFreeMap** public instance, style `https://tiles.openfreemap.org/styles/liberty` — free, no API key | `src/config/app.ts` |
+| Base map tiles | **OpenFreeMap** public instance — `positron` (light) / `dark` (dark), free, no API key | `src/config/app.ts` |
 | Routing | **react-router 8.5.4** (`createBrowserRouter`; `RouterProvider` from `react-router/dom`) | `src/routes/index.ts`, `src/App.tsx` |
 | Server state / data fetching | **TanStack Query 5.108.7** — `QueryClientProvider` + `useMutation` now wired | `src/App.tsx`, `src/features/routing/api/useRoutes.ts` |
 | HTTP client | **axios 1.22.0** — used by the feature API client; skipped in mock mode | `src/features/routing/api/client.ts` |
@@ -107,7 +107,8 @@ frontend/
     │       ├── toast-instance.ts # toaster instance (createToaster)
     │       └── tooltip.tsx       # reusable Tooltip wrapper (unused)
     ├── config/
-    │   └── app.ts            # API_BASE_URL, MAP_STYLE_URL, SAMPLE_INTERVALS, FORECAST_MAX_HOUR
+    │   ├── app.ts            # API_BASE_URL, MAP_STYLES (light/dark), SAMPLE_INTERVALS, FORECAST_MAX_HOUR
+    │   └── theme.ts          # custom Chakra system: Spotter navy/teal semantic tokens
     ├── types/
     │   └── geo.ts            # global LngLat, Bounds types
     ├── utils/
@@ -133,6 +134,7 @@ frontend/
                 ├── RouteRequestPage.tsx
                 ├── RouteResultsPage.tsx
                 ├── FloatingPanel.tsx    # reusable animated closable overlay panel
+                ├── MapLayerControl.tsx  # grouped Routes/Checkpoints/Heatmap switches
                 ├── RouteCard.tsx
                 ├── CheckpointList.tsx
                 ├── ForecastSlider.tsx
@@ -152,8 +154,13 @@ frontend/
 - **`src/App.tsx`** — creates one `QueryClient` outside the tree; composes
   `QueryClientProvider → RouteResultsProvider → Toaster + RouterProvider`.
 - **`src/config/app.ts`** — `API_BASE_URL` from `import.meta.env.VITE_API_URL` (empty ⇒ mock
-  mode); `MAP_STYLE_URL`; `SAMPLE_INTERVALS = [10,25,50]`; `FORECAST_MAX_HOUR = 48`;
-  `DEFAULT_LOAD_WEIGHT_LB = 38000`.
+  mode); `MAP_STYLES` (`positron` light / `dark` dark); `SAMPLE_INTERVALS = [10,25,50]`;
+  `FORECAST_MAX_HOUR = 48`; `DEFAULT_LOAD_WEIGHT_LB = 38000`.
+- **`src/config/theme.ts`** — the custom Chakra system. Spotter-inspired palette
+  (navy `#0d1116`/`#1c2227`/`#282b33`, teal `#043344`, accent `#5fdede`/`#40e0d0`) mapped onto
+  semantic tokens (`bg`, `bg.subtle`, `bg.muted`, `bg.panel`, `fg`, `fg.muted`, `border`,
+  `border.subtle`, `brand.*`) with distinct `_light`/`_dark` values. Dark is the primary mode.
+  Consume via tokens (`bg="bg.panel"`, `colorPalette="brand"`) — do not hardcode hex in UI code.
 - **`src/routes/index.ts`** — `createBrowserRouter` with `AppLayout` as the parent and
   `index` (`RouteRequestPage`), `results` (`ResultsGuard`) and `*` (redirect) children.
 - **`src/routes/ResultsGuard.tsx`** — if `useRouteResults().response` is null, `<Navigate to="/" replace/>`.
@@ -175,15 +182,24 @@ frontend/
 - **`src/features/routing/components/RouteResultsPage.tsx`** — full-bleed map with four
   closable floating panels (recommendation, routes + sampling, checkpoints, forecast slider)
   inside one `AnimatePresence`; a top-left toggle stack (also animated) reopens closed panels.
+  Owns `visibleLayers` state for the map-layer control and renders the risk/heatmap legend
+  under the forecast slider.
 - **`src/features/routing/components/FloatingPanel.tsx`** — reusable map-style overlay: title,
   close button, position class (`top-left`, `top-center`, `right`, `bottom-center`) and a
   scrollable body using the shared `no-scrollbar` utility. The outer element is
   `motion.create(Box)` with direction-aware `initial`/`animate`/`exit` (opacity + slide + scale,
   180 ms ease-out).
-- **`src/features/routing/components/RouteMap.tsx`** — declarative MapLibre map. GeoJSON
-  sources for routes (line, recommended thicker/blue), checkpoints (risk-colored circles,
-  click → popup with ETA/weather/reason), waypoints (circle + label), forecast cells
-  (heatmap filtered by `hour`). `FitBounds` uses `useMap()`; `workerUrl` from
+- **`src/features/routing/components/MapLayerControl.tsx`** — grouped bottom-left switches for
+  the Routes / Checkpoints / Heatmap map layers (with On/Off indicators). Distinct from the
+  panel open/close toggles; `RouteResultsPage` owns the visibility state.
+- **`src/features/routing/components/RouteMap.tsx`** — declarative MapLibre map. Base style
+  follows color mode (`positron`/`dark`); GeoJSON sources for routes (casing + line, selected
+  teal, recommended thicker), checkpoints (risk-colored circles, hover enlarges, click → popup
+  with ETA/weather/reason), waypoints (circle + label), forecast cells (heatmap filtered by
+  `hour`). Layers render conditionally from `visibleLayers`. `FitBounds` (child, `useMap()`)
+  frames routes on load; the "Fit routes" button below the zoom controls re-frames via the
+  `MapRef`. Waypoint labels must set `text-font: ['Noto Sans Regular']` — the default font
+  404s on OpenFreeMap. `workerUrl` from
   `maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url` is passed to `<Map workerUrl=...>`.
 - **`src/features/routing/components/ForecastSlider.tsx`** — Chakra `Slider.Root` 0–48 h,
   shows `+Nh from departure`.
@@ -262,6 +278,16 @@ bun run lint         # eslint .
   (`bg="bg.panel"`, `color="fg"`, `borderColor="border"`, `boxShadow="sm"`, `_hover` →
   `bg.subtle`) so they match the floating panels and follow light/dark mode automatically.
   Avoid fixed color palettes (e.g. `colorPalette="gray"`) here — they do not track the theme.
+- **Spotter theme (whole frontend):** dark mode is primary (navy `#0d1116` surfaces, teal
+  `#5fdede` accent, dark map tiles); light mode keeps the same accent on white with positron
+  tiles. All surfaces use the semantic tokens from `src/config/theme.ts` (`bg.panel`, `fg`,
+  `border`, `brand.*`) so the header toggle restyles everything — including the map style —
+  automatically. The request card is a plain `<form>`, themed via `--chakra-colors-*` vars
+  in `App.css`.
+- **Map layer control:** the bottom-left "Map layers" control toggles Routes / Checkpoints /
+  Heatmap independently of the floating panels. The checkpoints panel body is height-capped
+  (`max-height: min(52vh, 30rem)`) so it never collides with the bottom forecast panel.
+- **Legend:** risk dots + a heatmap-intensity gradient render under the forecast slider.
 - **Hidden scrollbars:** every scrollable panel body uses `.no-scrollbar`
   (`scrollbar-width: none`, `-ms-overflow-style: none`, `::-webkit-scrollbar { display: none }`).
   Scrolling still works with wheel/touch; there is intentionally no visible scrollbar.
