@@ -42,6 +42,12 @@ export interface ForecastCell {
   risk: RiskLevel
 }
 
+export interface GeocodeSuggestion {
+  label: string
+  lng: number
+  lat: number
+}
+
 export interface Waypoint {
   label: string
   lng: number

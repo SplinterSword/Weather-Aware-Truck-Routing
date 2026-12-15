@@ -9,6 +9,7 @@ import { useRoutes } from '../api/useRoutes'
 import { useRouteResults } from '../state/routeResultsContext'
 import type { RouteRequest } from '../types'
 import { formatEta } from '../utils/format'
+import { LocationAutocomplete } from './LocationAutocomplete'
 
 function toLocalInputValue(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0')
@@ -131,20 +132,11 @@ function TripSearchBarInner() {
         borderRadius="full"
         p="1"
       >
-        <Input
-          size="sm"
-          aria-label="Origin"
+        <LocationAutocomplete
           value={origin}
-          onChange={(event) => setOrigin(event.target.value)}
+          onChange={setOrigin}
           placeholder="Origin"
-          flex="1"
-          minW="6rem"
-          textAlign="center"
-          bg="transparent"
-          borderWidth="0"
-          borderRadius="full"
-          _focus={{ boxShadow: 'none', borderColor: 'transparent' }}
-          _focusVisible={{ boxShadow: 'none', borderColor: 'transparent' }}
+          ariaLabel="Origin"
         />
         <IconButton
           type="button"
@@ -158,20 +150,11 @@ function TripSearchBarInner() {
         >
           <LuArrowRightLeft />
         </IconButton>
-        <Input
-          size="sm"
-          aria-label="Destination"
+        <LocationAutocomplete
           value={destination}
-          onChange={(event) => setDestination(event.target.value)}
+          onChange={setDestination}
           placeholder="Destination"
-          flex="1"
-          minW="6rem"
-          textAlign="center"
-          bg="transparent"
-          borderWidth="0"
-          borderRadius="full"
-          _focus={{ boxShadow: 'none', borderColor: 'transparent' }}
-          _focusVisible={{ boxShadow: 'none', borderColor: 'transparent' }}
+          ariaLabel="Destination"
         />
         <Flex position="relative" flex="1" minW="8rem">
           <Button

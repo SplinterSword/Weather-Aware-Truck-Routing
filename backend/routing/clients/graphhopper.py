@@ -32,6 +32,15 @@ class RouteCandidate:
     duration_min: int
 
 
+@dataclass(frozen=True)
+class GeocodedPlace:
+    """One geocoding hit, ready to be offered as an autocomplete suggestion."""
+
+    label: str
+    lng: float
+    lat: float
+
+
 class GraphHopperClient:
     """Thin client over the GraphHopper hosted Directions API."""
 
@@ -105,23 +114,44 @@ class GraphHopperClient:
             raise UpstreamError("GraphHopper returned an unexpected response")
         return data
 
+    def geocode_suggestions(self, text: str, limit: int = 5) -> list[GeocodedPlace]:
+        """Return geocoding hits as autocomplete suggestions (may be empty).
+
+        GraphHopper's default geocoder matches the beginning of words, which
+        suits type-ahead. Raises ``UpstreamError`` for transport/malformed
+        responses.
+        """
+        data = self._get_json(
+            "/geocode",
+            params={"q": text, "limit": limit, "key": self._require_key()},
+        )
+        hits = data.get("hits") or []
+        places: list[GeocodedPlace] = []
+        for hit in hits:
+            try:
+                point = hit["point"]
+                lng = float(point["lng"])
+                lat = float(point["lat"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise UpstreamError(
+                    "GraphHopper geocode response was malformed"
+                ) from exc
+            parts = [hit.get("name"), hit.get("state"), hit.get("country")]
+            label = ", ".join(part for part in parts if part)
+            places.append(
+                GeocodedPlace(label=label or f"{lat}, {lng}", lng=lng, lat=lat)
+            )
+        return places
+
     def geocode(self, text: str) -> tuple[float, float]:
         """Resolve a place label to ``(lng, lat)``.
 
         Raises ``LocationNotFound`` when GraphHopper has no match.
         """
-        data = self._get_json(
-            "/geocode",
-            params={"q": text, "limit": 1, "key": self._require_key()},
-        )
-        hits = data.get("hits") or []
-        if not hits:
+        places = self.geocode_suggestions(text, limit=1)
+        if not places:
             raise LocationNotFound(f"Could not find location: {text}")
-        try:
-            point = hits[0]["point"]
-            return float(point["lng"]), float(point["lat"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise UpstreamError("GraphHopper geocode response was malformed") from exc
+        return places[0].lng, places[0].lat
 
     def directions(
         self,

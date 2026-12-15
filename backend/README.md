@@ -58,6 +58,11 @@ timezone-aware. Errors are `{"detail": "..."}` with status 400 (unknown place
 or invalid input) or 502 (GraphHopper failure/misconfiguration). Interactive
 OpenAPI docs: `http://127.0.0.1:8000/api/docs`.
 
+`GET /api/geocode?q=<text>&limit=5` returns type-ahead suggestions
+`[{label, lng, lat}]` for the origin/destination inputs (GraphHopper geocoder,
+limit clamped to 1–5, identical queries cached for 1 h). An empty `q` returns
+400; upstream failures return 502.
+
 Frontend integration: run the frontend with
 `VITE_API_URL=http://127.0.0.1:8000 bun run dev` (unset = frontend mock mode).
 

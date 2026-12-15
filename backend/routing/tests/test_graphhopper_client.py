@@ -64,6 +64,57 @@ class GeocodeTests(SimpleTestCase):
         with self.assertRaises(LocationNotFound):
             client.geocode("Nowhereville")
 
+    def test_geocode_suggestions_maps_hits(self):
+        session = FakeSession(
+            get_response=FakeResponse(
+                payload={
+                    "hits": [
+                        {
+                            "name": "Chicago",
+                            "state": "Illinois",
+                            "country": "United States",
+                            "point": {"lat": 41.8781, "lng": -87.6298},
+                        },
+                        {
+                            "name": "Paris",
+                            "country": "France",
+                            "point": {"lat": 48.8566, "lng": 2.3522},
+                        },
+                    ]
+                }
+            )
+        )
+        client = GraphHopperClient(api_key="test-key", session=session)
+        places = client.geocode_suggestions("Chi", limit=5)
+        self.assertEqual(
+            [place.label for place in places],
+            ["Chicago, Illinois, United States", "Paris, France"],
+        )
+        self.assertEqual((places[0].lng, places[0].lat), (-87.6298, 41.8781))
+        self.assertEqual(session.get_calls[0]["params"]["limit"], 5)
+
+    def test_geocode_suggestions_falls_back_to_coordinates_for_label(self):
+        session = FakeSession(
+            get_response=FakeResponse(
+                payload={"hits": [{"point": {"lat": 1.5, "lng": 2.5}}]}
+            )
+        )
+        client = GraphHopperClient(api_key="test-key", session=session)
+        self.assertEqual(client.geocode_suggestions("x")[0].label, "1.5, 2.5")
+
+    def test_geocode_suggestions_empty_hits(self):
+        session = FakeSession(get_response=FakeResponse(payload={"hits": []}))
+        client = GraphHopperClient(api_key="test-key", session=session)
+        self.assertEqual(client.geocode_suggestions("nowhere"), [])
+
+    def test_geocode_suggestions_malformed_hit_raises(self):
+        session = FakeSession(
+            get_response=FakeResponse(payload={"hits": [{"name": "Broken"}]})
+        )
+        client = GraphHopperClient(api_key="test-key", session=session)
+        with self.assertRaises(UpstreamError):
+            client.geocode_suggestions("x")
+
     def test_geocode_http_error_raises_upstream_error(self):
         session = FakeSession(get_response=FakeResponse(status_code=500))
         client = GraphHopperClient(api_key="test-key", session=session)

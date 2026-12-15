@@ -5,10 +5,11 @@ from collections import Counter
 from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
+from django.core.cache import cache
 from django.test import Client, TestCase
 
 from routing.clients.errors import LocationNotFound, UpstreamError
-from routing.clients.graphhopper import RouteCandidate
+from routing.clients.graphhopper import GeocodedPlace, RouteCandidate
 from routing.clients.open_meteo import WeatherSample
 
 PAYLOAD = {
@@ -78,6 +79,60 @@ class HealthEndpointTests(TestCase):
         response = Client().get("/api/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
+
+
+class GeocodeEndpointTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def get_geocode(self, query="Chi", **params):
+        return Client().get("/api/geocode", {"q": query, **params})
+
+    @patch("routing.api.GraphHopperClient")
+    def test_returns_suggestions(self, client_cls):
+        client_cls.return_value.geocode_suggestions.return_value = [
+            GeocodedPlace("Chicago, Illinois, United States", -87.6298, 41.8781)
+        ]
+        response = self.get_geocode()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            [{"label": "Chicago, Illinois, United States", "lng": -87.6298, "lat": 41.8781}],
+        )
+        client_cls.return_value.geocode_suggestions.assert_called_once_with(
+            "Chi", limit=5
+        )
+
+    def test_empty_query_returns_400(self):
+        response = self.get_geocode(query="   ")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("detail", response.json())
+
+    @patch("routing.api.GraphHopperClient")
+    def test_upstream_failure_returns_502(self, client_cls):
+        client_cls.return_value.geocode_suggestions.side_effect = UpstreamError("boom")
+        response = self.get_geocode()
+        self.assertEqual(response.status_code, 502)
+
+    @patch("routing.api.GraphHopperClient")
+    def test_limit_is_clamped(self, client_cls):
+        client_cls.return_value.geocode_suggestions.return_value = []
+        self.get_geocode(limit=99)
+        client_cls.return_value.geocode_suggestions.assert_called_once_with(
+            "Chi", limit=5
+        )
+
+    @patch("routing.api.GraphHopperClient")
+    def test_identical_queries_are_cached(self, client_cls):
+        client_cls.return_value.geocode_suggestions.return_value = []
+        self.get_geocode()
+        self.get_geocode()
+        self.assertEqual(
+            client_cls.return_value.geocode_suggestions.call_count, 1
+        )
 
 
 class RoutesEndpointTests(TestCase):

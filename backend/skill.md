@@ -48,7 +48,7 @@ section is only a summary. In short:
   average risk), the PDF recommendation ranking and the 0–48 h corridor forecast
   heatmap along the recommended route.
 - **Maturity:** one feature app (`routing/`, stateless — no models, no migrations
-  needed) with 89 unit/contract tests. Settings are env-driven; CORS is enabled for
+  needed) with 103 unit/contract tests. Settings are env-driven; CORS is enabled for
   the Vite origin; the endpoint was verified end-to-end against live GraphHopper and
   Open-Meteo data and the React UI.
 
@@ -80,7 +80,7 @@ section is only a summary. In short:
 | Env/config management | **django-environ 0.14.0** | `config/settings.py` reads `backend/.env` (see `.env.example`) |
 | HTTP client | **requests 2.34.2** | `routing/clients/graphhopper.py` |
 | External APIs | GraphHopper (geocoding + directions); Open-Meteo (hourly weather client — no key, not yet wired into the endpoint) | `routing/clients/graphhopper.py`, `routing/clients/open_meteo.py` |
-| Testing | Django built-in `TestCase` (no pytest) | `routing/tests/` — 15 tests |
+| Testing | Django built-in `TestCase` (no pytest) | `routing/tests/` — 103 tests |
 | Lint/format | **None** | no Ruff/Black config in `pyproject.toml` |
 
 **Total declared dependencies:** `django>=6.1.4`, `django-ninja`, `django-cors-headers`,
@@ -120,7 +120,7 @@ backend/
 │   ├── clients/
 │   │   ├── __init__.py
 │   │   ├── errors.py        # LocationNotFound (400), UpstreamError (502)
-│   │   ├── graphhopper.py   # geocode + directions (3 alternatives), unit conversion
+│   │   ├── graphhopper.py   # geocode/autocomplete + directions (3 alternatives), unit conversion
 │   │   └── open_meteo.py     # batched hourly wind/rain/snow at checkpoint hours (no key)
 │   ├── migrations/__init__.py
 │   ├── models.py            # empty — no persistence by design
@@ -234,7 +234,7 @@ Notes:
   `db.sqlite3` for admin/auth tables; the `routing` app has no models).
 - `runserver` binds to `127.0.0.1:8000` by default. CORS allows the Vite origin
   (`http://localhost:5173` by default; override with `CORS_ALLOWED_ORIGINS`).
-- Tests: `uv run python manage.py test routing` (15 tests, no network — the
+- Tests: `uv run python manage.py test routing` (103 tests, no network — the
   GraphHopper client is mocked/faked).
 - Frontend integration: run the frontend with
   `VITE_API_URL=http://127.0.0.1:8000 bun run dev` (mock mode is the default);
@@ -338,6 +338,7 @@ urlpatterns = [
 | --- | --- | --- |
 | `POST /api/routes` | Geocode origin/destination (GraphHopper), return up to 3 alternative routes with 10/25/50-mi checkpoints, weather risk, summaries and a recommendation in the locked `RouteResponse` shape. | 400 unknown place / invalid input (`{"detail": ...}`), 502 upstream failure |
 | `GET /api/health` | Liveness probe → `{"status": "ok"}` (no external calls, no DB). | — |
+| `GET /api/geocode?q=<text>&limit=5` | Type-ahead location suggestions for origin/destination: `[{label, lng, lat}]` via GraphHopper (limit clamped 1–5, responses cached 1 h). | 400 empty `q`, 502 upstream failure |
 
 - Request: `{"origin", "destination", "departure_at" (ISO-8601, tz-aware), "load_weight_lb" (>0)}`.
 - Response: `request_id` (UUID4), `origin`/`destination` waypoints, echoed
@@ -447,6 +448,10 @@ This is easy to trip over — read carefully.
     Its `CMD` runs gunicorn (installed as a dependency). The image needs platform
     env vars (`DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`,
     `GRAPHHOPPER_API_KEY`); it contains no `.env` or database.
+17. **Autocomplete credits:** `GET /api/geocode` proxies GraphHopper's geocoder
+    (prefix-friendly) and caches each query for 1 h in Django's default cache.
+    The free plan is 500 credits/day, so keep the frontend debounce (300 ms) and
+    3-character minimum in mind before raising limits.
 
 ---
 

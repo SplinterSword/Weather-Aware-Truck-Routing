@@ -89,6 +89,12 @@ class ForecastSchema(Schema):
     routes: list[RouteForecastSchema]
 
 
+class GeocodeSuggestionSchema(Schema):
+    label: str
+    lng: float
+    lat: float
+
+
 class RouteResponseSchema(Schema):
     request_id: str
     origin: WaypointSchema

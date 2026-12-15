@@ -73,7 +73,7 @@ section is only a summary. In short:
 | Map rendering | **MapLibre GL JS 6.22.0** + **@vis.gl/react-maplibre 8.1.3** (declarative `<Map>/<Source>/<Layer>/<Popup>`) | `src/features/routing/components/RouteMap.tsx` |
 | Base map tiles | **OpenFreeMap** public instance — `positron` (light) / `dark` (dark), free, no API key | `src/config/app.ts` |
 | Routing | **react-router 8.5.4** (`createBrowserRouter`; `RouterProvider` from `react-router/dom`) | `src/routes/index.ts`, `src/App.tsx` |
-| Server state / data fetching | **TanStack Query 5.108.7** — `QueryClientProvider` + `useMutation` now wired | `src/App.tsx`, `src/features/routing/api/useRoutes.ts` |
+| Server state / data fetching | **TanStack Query 5.108.7** — `QueryClientProvider`, `useMutation` (routes) and `useQuery` (geocode suggestions) | `src/App.tsx`, `src/features/routing/{api,hooks}/` |
 | HTTP client | **axios 1.22.0** — used by the feature API client | `src/features/routing/api/client.ts` |
 | GeoJSON types | `@types/geojson` 7946.0.16 (dev) | `package.json` |
 | Icons | `lucide-react` 1.91.0 (installed, unused), `react-icons` 5.7.0 (used in color-mode snippet) | `package.json` |
@@ -128,8 +128,11 @@ frontend/
         └── routing/          # the entire routing feature is co-located here
             ├── types.ts      # LOCKED API contract types (see §8)
             ├── api/
-            │   ├── client.ts    # axios client + fetchRoutes()
+            │   ├── client.ts    # axios client + fetchRoutes() + fetchGeocodeSuggestions()
             │   └── useRoutes.ts # useMutation hook
+            ├── hooks/
+            │   ├── useDebouncedValue.ts    # generic debounce
+            │   └── useGeocodeSuggestions.ts # debounced TanStack Query for /api/geocode
             ├── state/
             │   ├── routeResultsContext.ts  # context + useRouteResults()
             │   └── RouteResultsProvider.tsx
@@ -138,6 +141,7 @@ frontend/
             └── components/
                 ├── TripPlannerPage.tsx  # single-screen map page (panels appear after search)
                 ├── TripSearchBar.tsx    # header search pill: locations + departure + load + search
+                ├── LocationAutocomplete.tsx # reusable type-ahead location input (origin/destination)
                 ├── FloatingPanel.tsx    # reusable animated, draggable closable overlay panel
                 ├── MapLayerControl.tsx  # grouped Routes/Checkpoints/Heatmap switches
                 ├── RouteCard.tsx
@@ -177,12 +181,19 @@ frontend/
   `Backend URL is not configured` when `API_BASE_URL` is empty (surfaced as an error
   toast by `TripSearchBar`); otherwise `POST /api/routes` through axios.
 - **`src/features/routing/api/useRoutes.ts`** — `useMutation({ mutationFn: fetchRoutes })`.
+- **`src/features/routing/hooks/useDebouncedValue.ts`** — generic debounce (300 ms default).
+- **`src/features/routing/hooks/useGeocodeSuggestions.ts`** — debounced TanStack `useQuery`
+  over `fetchGeocodeSuggestions`, enabled from 3 characters and only while the input is open.
+- **`src/features/routing/components/LocationAutocomplete.tsx`** — reusable borderless
+  location input with a type-ahead dropdown (ARIA combobox/listbox, ↑/↓/Enter/Escape,
+  click-outside close). Used for both Origin and Destination; selecting writes the label.
 - **`src/features/routing/state/*`** — in-memory last request/response shared across routes.
 - **`src/features/routing/utils/format.ts`** — `RISK_COLORS`, `RISK_LABELS`,
   `formatDuration()`, `formatEta()`.
 - **`src/features/routing/components/TripSearchBar.tsx`** — the header search UI (Google-Maps
   style, all fields always visible inline — no dropdown): one pill containing Origin ⇄
-  Destination, a custom Departure picker button, and Load (plain number input with an `lb`
+  Destination (both `LocationAutocomplete`), a custom Departure picker button, and Load
+  (plain number input with an `lb`
   `InputGroup` suffix — no stepper), each `flex="1"` at equal width with borderless inputs
   in a wide (`max-w: 72rem`) pill; text centering is enforced by
   `.trip-search-pill input { text-align: center !important; }` in `App.css` because the
@@ -302,6 +313,9 @@ bun run lint         # eslint .
   10-mile sampling set (routes under 10 mi) they show a neutral
   **"No checkpoints (route under 10 mi)"** badge and `avg risk —`; otherwise
   they show **"No high-risk weather"** or per-level high/severe/no-travel badges.
+- Origin/destination autocomplete: typing ≥3 characters shows up to 5 GraphHopper
+  suggestions (300 ms debounce, cached server-side); ↑/↓/Enter/Escape and click work,
+  and selecting fills the input with the suggestion label.
 - All three sampling intervals are generated together; buttons toggle which checkpoint set
   is shown on the map and in the list. A small table shows checkpoint counts for all three.
 - The heatmap uses MapLibre's `heatmap` layer with `heatmap-weight: ['get','intensity']` and a
@@ -421,6 +435,7 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
 - **Backend status:** implemented in Django Ninja (`backend/routing/`: geocoding,
   3 routes, checkpoint sampling, Open-Meteo weather, risk rules, summaries, the
   PDF recommendation and the 0–48 h forecast heatmap). CORS allows `http://localhost:5173`.
+  Origin/destination suggestions come from `GET /api/geocode`.
   `frontend/.env.development` sets `VITE_API_URL=http://127.0.0.1:8000` for dev; there is
   no mock fallback anymore.
 
