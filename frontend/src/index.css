@@ -6,3 +6,32 @@ body,
   height: 100%;
   margin: 0;
 }
+
+/* MapLibre popups default to a white bubble; align them with the Chakra theme
+   so dark mode doesn't render light text on a light background. */
+.maplibregl-popup-content {
+  background: var(--chakra-colors-bg-panel);
+  color: var(--chakra-colors-fg);
+  border: 1px solid var(--chakra-colors-border);
+  border-radius: 8px;
+}
+
+.maplibregl-popup-close-button {
+  color: var(--chakra-colors-fg-muted);
+}
+
+.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+  border-bottom-color: var(--chakra-colors-bg-panel);
+}
+
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+  border-top-color: var(--chakra-colors-bg-panel);
+}
+
+.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--chakra-colors-bg-panel);
+}
+
+.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--chakra-colors-bg-panel);
+}
