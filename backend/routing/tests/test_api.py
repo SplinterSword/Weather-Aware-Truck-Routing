@@ -73,6 +73,13 @@ def mocked_clients(graphhopper=None, weather=None):
         yield
 
 
+class HealthEndpointTests(TestCase):
+    def test_health_returns_ok(self):
+        response = Client().get("/api/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+
 class RoutesEndpointTests(TestCase):
     def post_routes(self, payload=PAYLOAD, enforce_csrf=False):
         client = Client(enforce_csrf_checks=enforce_csrf)

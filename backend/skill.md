@@ -337,6 +337,7 @@ urlpatterns = [
 | Method & path | Purpose | Errors |
 | --- | --- | --- |
 | `POST /api/routes` | Geocode origin/destination (GraphHopper), return up to 3 alternative routes with 10/25/50-mi checkpoints, weather risk, summaries and a recommendation in the locked `RouteResponse` shape. | 400 unknown place / invalid input (`{"detail": ...}`), 502 upstream failure |
+| `GET /api/health` | Liveness probe → `{"status": "ok"}` (no external calls, no DB). | — |
 
 - Request: `{"origin", "destination", "departure_at" (ISO-8601, tz-aware), "load_weight_lb" (>0)}`.
 - Response: `request_id` (UUID4), `origin`/`destination` waypoints, echoed

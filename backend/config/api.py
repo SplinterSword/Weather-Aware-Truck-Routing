@@ -9,6 +9,12 @@ from routing.clients.errors import LocationNotFound, UpstreamError
 api = NinjaAPI(title="Weather-Aware Truck Routing API", version="1.0.0")
 
 
+@api.get("/health", tags=["health"])
+def health(request):
+    """Liveness probe: the process is up (no third-party API calls)."""
+    return {"status": "ok"}
+
+
 @api.exception_handler(LocationNotFound)
 def handle_location_not_found(request, exc: LocationNotFound):
     return api.create_response(request, {"detail": str(exc)}, status=400)
