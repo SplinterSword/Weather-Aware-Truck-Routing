@@ -42,8 +42,9 @@ section is only a summary. In short:
   - Single screen (`/`, Google-Maps style): a branding-free header search bar with all trip
     fields inline (origin ⇄ destination, departure, load weight, Search — no dropdown); the
     map is always mounted and route panels appear after searching.
-  - A mocked route-planning API returning 3 routes, all 10/25/50-mile checkpoint sets,
-    weather/risk per checkpoint, recommendation, and hourly forecast cells for 0–48 h.
+  - A route-planning API client calling the Django backend, which returns 3 routes, all
+    10/25/50-mile checkpoint sets, weather/risk per checkpoint, recommendation, and hourly
+    forecast cells for 0–48 h.
   - Route cards, recommendation banner, sampling-interval toggle, checkpoint list, MapLibre
     map with 3 route lines, risk-colored checkpoints, waypoints and a forecast heatmap
     filtered by an hour slider (shown as floating panels once results exist).
@@ -51,9 +52,10 @@ section is only a summary. In short:
   The Django backend now implements `POST /api/routes` (GraphHopper geocoding +
   up to 3 real routes, 10/25/50-mi checkpoints with weather risk, summaries, the
   PDF recommendation and the 0–48 h forecast heatmap). CORS is enabled
-  for the Vite origin. `bun run dev` uses the backend by default via the committed
-  `frontend/.env.development`; mock fixtures remain the fallback when `VITE_API_URL`
-  is unset (e.g. production builds). Verified end-to-end against the live backend.
+  for the Vite origin. `bun run dev` uses the backend via the committed
+  `frontend/.env.development`; there is no mock fallback anymore — when `VITE_API_URL`
+  is unset, searching shows a configuration error toast. Verified end-to-end against
+  the live backend.
 
 ---
 
@@ -72,7 +74,7 @@ section is only a summary. In short:
 | Base map tiles | **OpenFreeMap** public instance — `positron` (light) / `dark` (dark), free, no API key | `src/config/app.ts` |
 | Routing | **react-router 8.5.4** (`createBrowserRouter`; `RouterProvider` from `react-router/dom`) | `src/routes/index.ts`, `src/App.tsx` |
 | Server state / data fetching | **TanStack Query 5.108.7** — `QueryClientProvider` + `useMutation` now wired | `src/App.tsx`, `src/features/routing/api/useRoutes.ts` |
-| HTTP client | **axios 1.22.0** — used by the feature API client; skipped in mock mode | `src/features/routing/api/client.ts` |
+| HTTP client | **axios 1.22.0** — used by the feature API client | `src/features/routing/api/client.ts` |
 | GeoJSON types | `@types/geojson` 7946.0.16 (dev) | `package.json` |
 | Icons | `lucide-react` 1.91.0 (installed, unused), `react-icons` 5.7.0 (used in color-mode snippet) | `package.json` |
 | Linting | ESLint 10.15.0 flat config + `typescript-eslint` 8.73.0, react-hooks 7.1.1, react-refresh 0.5.8 | `eslint.config.js` |
@@ -126,8 +128,7 @@ frontend/
         └── routing/          # the entire routing feature is co-located here
             ├── types.ts      # LOCKED API contract types (see §8)
             ├── api/
-            │   ├── client.ts    # axios client / mock-mode switch
-            │   ├── mock.ts      # deterministic fixture generator
+            │   ├── client.ts    # axios client + fetchRoutes()
             │   └── useRoutes.ts # useMutation hook
             ├── state/
             │   ├── routeResultsContext.ts  # context + useRouteResults()
@@ -157,9 +158,9 @@ frontend/
   `maplibre-gl/dist/maplibre-gl.css`, `index.css`, `App.css`.
 - **`src/App.tsx`** — creates one `QueryClient` outside the tree; composes
   `QueryClientProvider → RouteResultsProvider → Toaster + RouterProvider`.
-- **`src/config/app.ts`** — `API_BASE_URL` from `import.meta.env.VITE_API_URL` (empty ⇒ mock
-  mode); `MAP_STYLES` (`positron` light / `dark` dark); `SAMPLE_INTERVALS = [10,25,50]`;
-  `FORECAST_MAX_HOUR = 48`; `DEFAULT_LOAD_WEIGHT_LB = 38000`.
+- **`src/config/app.ts`** — `API_BASE_URL` from `import.meta.env.VITE_API_URL` (empty when
+  unset ⇒ search shows a configuration error); `MAP_STYLES` (`positron` light / `dark` dark);
+  `SAMPLE_INTERVALS = [10,25,50]`; `FORECAST_MAX_HOUR = 48`; `DEFAULT_LOAD_WEIGHT_LB = 38000`.
 - **`src/config/theme.ts`** — the custom Chakra system. Spotter-inspired palette
   (navy `#0d1116`/`#1c2227`/`#282b33`, teal `#043344`, accent `#5fdede`/`#40e0d0`) mapped onto
   semantic tokens (`bg`, `bg.subtle`, `bg.muted`, `bg.panel`, `fg`, `fg.muted`, `border`,
@@ -172,11 +173,9 @@ frontend/
   `ColorModeButton` (no branding text); `<Outlet/>` in main.
 - **`src/features/routing/types.ts`** — `RouteRequest`, `RouteResponse`, `RouteOption`,
   `Checkpoint`, `ForecastCell`, `RiskLevel`, `Waypoint`, `WeatherSample`, `RouteSummary`.
-- **`src/features/routing/api/client.ts`** — `fetchRoutes()`: in mock mode waits ~650 ms and
-  calls `createMockResponse(request)`; otherwise `POST /api/routes` through axios.
-- **`src/features/routing/api/mock.ts`** — deterministic fixtures: 3 polyline routes between
-  Chicago and Dallas, checkpoints at 10/25/50 mi, simple weather/risk pattern, 49 hourly
-  forecast grids (20 cells each), and recommendation ranking per the PDF rules.
+- **`src/features/routing/api/client.ts`** — `fetchRoutes()`: throws
+  `Backend URL is not configured` when `API_BASE_URL` is empty (surfaced as an error
+  toast by `TripSearchBar`); otherwise `POST /api/routes` through axios.
 - **`src/features/routing/api/useRoutes.ts`** — `useMutation({ mutationFn: fetchRoutes })`.
 - **`src/features/routing/state/*`** — in-memory last request/response shared across routes.
 - **`src/features/routing/utils/format.ts`** — `RISK_COLORS`, `RISK_LABELS`,
@@ -254,12 +253,10 @@ bun run lint         # eslint .
 ```
 
 - **Backend in dev:** `frontend/.env.development` (committed) sets
-  `VITE_API_URL=http://127.0.0.1:8000`, so `bun run dev` calls the real Django API at
+  `VITE_API_URL=http://127.0.0.1:8000`, so `bun run dev` calls the Django API at
   `/api/routes` (CORS allows `http://localhost:5173`). Restart the dev server after
-  changing env files. **Mock mode** (deterministic fixtures, no backend needed) still
-  applies when `VITE_API_URL` is unset — e.g. production builds without the env var.
-  Note: an already-running dev server started before `.env.development` existed keeps
-  mock mode until restarted.
+  changing env files. There is no mock fallback: without `VITE_API_URL`, searching shows
+  a "Backend URL is not configured" error toast.
 - Vite dev server defaults to port 5173. No dev proxy is configured.
 - `bun run build` type-checks first; strict TS errors fail the build.
 - `bun run lint` currently passes (after the Chakra snippet split).
@@ -321,8 +318,8 @@ bun run lint         # eslint .
   per panel across close/reopen for the lifetime of the planner page, and the dragged panel
   comes to the front. The Map layers control and Fit button are intentionally not draggable.
   Locations, departure time, and load weight can be changed in place from the header search
-  bar (all fields always visible inline); in mock mode only labels/summaries change — geometry is the fixed
-  Chicago→Dallas fixture until the backend geocodes. The app is single-screen: the map is
+  bar (all fields always visible inline); geometry and labels come from the backend
+  response. The app is single-screen: the map is
   always mounted and panels only appear once results exist.
 - **Framer Motion:** panels fade/slide/scale in and out via `AnimatePresence` (stable keys per
   panel); toggle buttons fade/slide in on close and have hover/tap scale feedback. Keep
@@ -416,8 +413,8 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
 - **Backend status:** implemented in Django Ninja (`backend/routing/`: geocoding,
   3 routes, checkpoint sampling, Open-Meteo weather, risk rules, summaries, the
   PDF recommendation and the 0–48 h forecast heatmap). CORS allows `http://localhost:5173`.
-  `frontend/.env.development` sets `VITE_API_URL=http://127.0.0.1:8000` for dev;
-  keep `mock.ts` as the fallback until the weather slices land and the endpoint is stable.
+  `frontend/.env.development` sets `VITE_API_URL=http://127.0.0.1:8000` for dev; there is
+  no mock fallback anymore.
 
 ---
 
@@ -430,9 +427,9 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
    satisfy ESLint; keep exports in `color-mode.tsx`/`toaster.tsx` component-only.
 4. **Strict TypeScript** — unused imports/vars/params fail `bun run build`; use `import type`.
 5. **Two styling systems** — Chakra + Tailwind coexist; be deliberate, reuse primitives.
-6. **Mock geometry** — fixtures always draw Chicago→Dallas polylines even if the user types
-   other labels; the labels in the response come from the request. Replace with real
-   routing/geocoding when the backend is available.
+6. **Backend required** — there is no mock fallback: without `VITE_API_URL` the app shows
+   a configuration error toast on search, and the Django API must be running at the
+   configured URL for results.
 7. **No tests or CI** — nothing enforces correctness beyond lint/build; add tests as features land.
 8. **Bundle size** — Vite warns about a >500 kB chunk (MapLibre). Acceptable for now; consider
    lazy-loading `TripPlannerPage` if it becomes a problem.
@@ -465,6 +462,6 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
       `src/features/routing/`), and reuse existing components/hooks first.
 - [ ] Keep global folders shared-only; put feature-specific code in `features/routing/`.
 - [ ] Use `@/` alias imports; keep TS strict flags happy (`import type`, no unused symbols).
-- [ ] Keep the locked API contract in sync between `types.ts`, mocks and any real backend.
+- [ ] Keep the locked API contract in sync between `types.ts` and the backend implementation.
 - [ ] Run `bun run lint` and `bun run build`; do not disable checks to make them pass.
 - [ ] Update `frontend/skill.md` in the **same change** for every addition, removal, or update.

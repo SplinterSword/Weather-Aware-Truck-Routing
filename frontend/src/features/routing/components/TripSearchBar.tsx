@@ -30,8 +30,8 @@ export function TripSearchBar() {
 function TripSearchBarInner() {
   const { request, setResults } = useRouteResults()
   const mutation = useRoutes()
-  const [origin, setOrigin] = useState(request?.origin ?? 'Chicago, IL')
-  const [destination, setDestination] = useState(request?.destination ?? 'Dallas, TX')
+  const [origin, setOrigin] = useState(request?.origin ?? '')
+  const [destination, setDestination] = useState(request?.destination ?? '')
   const [departureAt, setDepartureAt] = useState(() =>
     request ? toLocalInputValue(new Date(request.departure_at)) : defaultDeparture(),
   )
