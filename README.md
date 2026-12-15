@@ -75,5 +75,6 @@ Interactive docs: `http://127.0.0.1:8000/api/docs`.
 
 ## Deployment
 
-The backend ships as a Docker image (`backend/Dockerfile`, gunicorn). The
-frontend is a static Vite build suitable for Vercel.
+The backend ships as a Docker image (`backend/Dockerfile`, gunicorn). 
+
+The frontend is a static Vite build suitable for Vercel.
