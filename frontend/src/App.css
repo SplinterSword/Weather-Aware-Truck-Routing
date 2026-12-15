@@ -1,0 +1,147 @@
+.app-shell {
+  height: 100vh;
+  min-height: 100vh;
+}
+
+.app-header {
+  padding: 1rem 1.5rem;
+  border-bottom-width: 1px;
+}
+
+.app-main {
+  min-height: 0;
+  overflow: auto;
+}
+
+.request-page {
+  display: flex;
+  justify-content: center;
+  min-height: 100%;
+  padding: 2rem 1rem;
+}
+
+.request-card {
+  width: 100%;
+  max-width: 34rem;
+  padding: 2rem;
+  border-width: 1px;
+  border-radius: 0.75rem;
+}
+
+.results-page {
+  height: 100%;
+  padding: 0;
+}
+
+.map-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 30rem;
+  overflow: hidden;
+}
+
+.map-container {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.floating-panel {
+  position: absolute;
+  z-index: 10;
+}
+
+.floating-panel--top-left {
+  top: 5.5rem;
+  left: 1rem;
+  width: min(25rem, calc(100vw - 2rem));
+}
+
+.floating-panel--top-center {
+  top: 1rem;
+  left: 0;
+  right: 0;
+  width: min(42rem, calc(100vw - 2rem));
+  margin-inline: auto;
+}
+
+.floating-panel--right {
+  top: 5rem;
+  right: 1rem;
+  width: min(23rem, calc(100vw - 2rem));
+}
+
+.floating-panel--bottom-center {
+  bottom: 1rem;
+  left: 0;
+  right: 0;
+  width: min(34rem, calc(100vw - 2rem));
+  margin-inline: auto;
+}
+
+.floating-panel__header {
+  padding: 0.55rem 0.75rem;
+  border-bottom-width: 1px;
+}
+
+.floating-panel__body {
+  padding: 0.85rem;
+  overflow-y: auto;
+}
+
+.floating-panel--top-left .floating-panel__body {
+  max-height: min(62vh, 34rem);
+}
+
+.floating-panel--right .floating-panel__body {
+  max-height: min(70vh, 38rem);
+}
+
+.panel-toggles {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  right: auto;
+  z-index: 20;
+  max-width: 22rem;
+}
+
+.checkpoint-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 64rem) {
+  .map-stage {
+    min-height: 32rem;
+  }
+
+  .floating-panel--top-left {
+    top: 7rem;
+    width: min(22rem, calc(100vw - 2rem));
+  }
+
+  .floating-panel--right {
+    top: auto;
+    bottom: 6.5rem;
+    width: min(20rem, calc(100vw - 2rem));
+  }
+
+  .floating-panel--bottom-center {
+    width: calc(100vw - 2rem);
+  }
+
+  .panel-toggles {
+    max-width: calc(100vw - 2rem);
+  }
+}
