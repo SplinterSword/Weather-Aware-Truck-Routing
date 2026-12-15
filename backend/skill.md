@@ -38,25 +38,29 @@ section is only a summary. In short:
 - **Repository / product name:** `Weather-Aware-Truck-Routing`.
 - **One-line description (root `README.md`):** "Weather Aware Truck Routing".
 - **Shape:** full-stack application with a Python/Django backend (`backend/`) and a
-  React/Vite frontend (`frontend/`). The two halves are currently independent; there is
-  **no API layer connecting them yet**.
-- **Backend's intended role (INFERRED from the project name and frontend dependencies):**
-  - Serve as the data/authority layer for truck routing decisions influenced by weather.
-  - Eventually expose an HTTP API (JSON) consumed by the React frontend (which already
-    ships `axios` and `@tanstack/react-query`).
-  - Likely concerns: road/route data, truck/fleet data, weather conditions, and routing
-    recommendations that weigh weather risk. **None of these exist in code yet.**
-- **Maturity:** **greenfield scaffold.** The backend is a vanilla `django-admin
-  startproject` output plus a `uv`-generated package stub. There are **no custom Django
-  apps, models, views, serializers, API endpoints, migrations, or tests**.
+  React/Vite frontend (`frontend/`). The halves are connected by one JSON endpoint,
+  `POST /api/routes` (Django Ninja), implementing the locked contract in
+  `frontend/src/features/routing/types.ts`.
+- **Backend's role:** data/authority layer for truck routing decisions influenced by
+  weather. **Implemented (slice 1):** GraphHopper geocoding of origin/destination +
+  up to 3 alternative routes via the GraphHopper Directions API, returned in the
+  locked contract shape. **Not yet implemented:** weather sampling, risk/load rules,
+  risk-based recommendation, forecast heatmap (the contract's weather fields are
+  empty; recommendation is currently "fastest route").
+- **Maturity:** one feature app (`routing/`, stateless — no models, no migrations
+  needed) with 15 unit/contract tests. Settings are env-driven; CORS is enabled for
+  the Vite origin.
 
 ### 1.1 Important external document (not yet ingested)
 
-- A file `fs-assessment-spotter.pdf` sits at the repository root (untracked). It is
-  presumably the assessment/specification for the project. An AI agent could not read its
-  contents (PDF ingestion unsupported in the session where this document was authored).
-  **If you need the spec's requirements represented here, obtain them from the user and
-  add them in a new section.** Do not invent requirements from the filename.
+- `fs-assessment-spotter.pdf` sits at the repository root (untracked). It is the
+  assessment spec (Spotter, "Weather-Aware Truck Routing"): user enters origin &
+  destination, departure date/time, load weight; app generates 3 route options,
+  samples weather every 10/25/50 mi at each checkpoint's ETA, applies the PDF
+  wind/rain/snow + load risk rules, recommends a route (fewest severe miles →
+  fewest high miles → lowest average risk → shortest time), and shows routes,
+  checkpoints, ETAs and a 0–48 h corridor heatmap on a map. Slice 1 (this backend
+  state) covers only geocoding + routing; weather/risk/heatmap are later slices.
 
 ---
 
@@ -70,12 +74,16 @@ section is only a summary. In short:
 | Database | **SQLite** | `DATABASES["default"]["ENGINE"] = "django.db.backends.sqlite3"`, `NAME = BASE_DIR / "db.sqlite3"` |
 | ASGI/WSGI | Both generated | `config/asgi.py`, `config/wsgi.py` |
 | App server | None configured (use Django dev server / `runserver`) | no Gunicorn/Uvicorn dependency |
-| API framework | **None** | no Django REST Framework, no Ninja, no `django-cors-headers` |
-| Env/config management | **None** | no `python-dotenv`, `environs`, `django-environ` |
-| Testing | **None** | no pytest / coverage config or dependency |
+| API framework | **Django Ninja ≥1.8** (`django-ninja==1.8.0` installed) | `config/api.py` (`NinjaAPI`), `routing/api.py` (router) |
+| CORS | **django-cors-headers 4.9.0** | `CorsMiddleware` first in `MIDDLEWARE` |
+| Env/config management | **django-environ 0.14.0** | `config/settings.py` reads `backend/.env` (see `.env.example`) |
+| HTTP client | **requests 2.34.2** | `routing/clients/graphhopper.py` |
+| External APIs | GraphHopper (geocoding + directions); Open-Meteo planned for weather | `GRAPHHOPPER_API_KEY` in `.env` |
+| Testing | Django built-in `TestCase` (no pytest) | `routing/tests/` — 15 tests |
 | Lint/format | **None** | no Ruff/Black config in `pyproject.toml` |
 
-**Total declared dependencies:** exactly one — `django>=6.1.4`.
+**Total declared dependencies:** `django>=6.1.4`, `django-ninja`, `django-cors-headers`,
+`django-environ`, `requests` (pinned in `uv.lock`).
 
 ---
 
@@ -86,17 +94,40 @@ All paths are relative to the repository root. `BASE_DIR` inside Django resolves
 
 ```
 backend/
+├── .env                     # local secrets (gitignored) — GRAPHHOPPER_API_KEY etc.; DO NOT COMMIT
+├── .env.example             # committed template of required env vars (no values)
+├── .gitignore               # .env, .venv/, __pycache__/, *.py[cod], db.sqlite3
 ├── .python-version          # "3.12" — pins Python for uv/pyenv
-├── README.md                # EMPTY file (0 bytes) — no docs yet
+├── README.md                # setup + API docs (see §4/§7)
 ├── manage.py                # Django CLI entry point
 ├── pyproject.toml           # Project metadata, deps, uv build config
 ├── uv.lock                  # uv-generated lockfile (committed)
 ├── config/                  # Django *project* package (settings/urls/ASGI/WSGI)
 │   ├── __init__.py          # empty
+│   ├── api.py               # NinjaAPI instance + exception handlers (400/502 mapping)
 │   ├── asgi.py              # ASGI application callable
-│   ├── settings.py          # all Django configuration (see §5)
-│   ├── urls.py              # root URLconf (see §7)
+│   ├── settings.py          # env-driven Django configuration (see §5)
+│   ├── urls.py              # root URLconf: /api/ -> Ninja, /admin/ (see §7)
 │   └── wsgi.py              # WSGI application callable
+├── routing/                 # the only feature app (stateless; no models)
+│   ├── __init__.py
+│   ├── admin.py             # generated stub (unused)
+│   ├── api.py               # Router: POST /routes
+│   ├── apps.py
+│   ├── clients/
+│   │   ├── __init__.py
+│   │   ├── errors.py        # LocationNotFound (400), UpstreamError (502)
+│   │   └── graphhopper.py   # geocode + directions (3 alternatives), unit conversion
+│   ├── migrations/__init__.py
+│   ├── models.py            # empty — no persistence by design
+│   ├── schemas.py           # Ninja/Pydantic request+response schemas (locked contract)
+│   ├── services/
+│   │   ├── __init__.py
+│   │   └── plan.py          # orchestration: geocode -> directions -> contract response
+│   └── tests/
+│       ├── __init__.py
+│       ├── test_api.py                  # endpoint contract/error tests (client mocked)
+│       └── test_graphhopper_client.py   # geocode/directions mapping tests (fake session)
 └── src/
     └── backend/
         └── __init__.py      # uv package stub with main() (see §9)
@@ -106,13 +137,10 @@ backend/
 > tracked by git (uv places its own ignore rules inside it). Never commit it or edit
 > files inside it.
 
-> **Feature-module structure (rule in `backend/rules.md`):** there are no feature modules
-> yet. When features are added, give each one its own folder containing *everything*
-> about it — models, views/endpoints, serializers, services/business logic, `urls.py`,
-> tests, and feature-specific helpers — co-located rather than scattered across shared
-> global files. Register each new app in `INSTALLED_APPS` (§5) and include its URLs from
-> `config/urls.py` (§7). Put only genuinely shared code in a common module, and reuse
-> existing components before creating new ones.
+> **Feature-module structure (rule in `backend/rules.md`):** `routing/` is the first
+> feature module — schemas, API router, external clients, services and tests are all
+> co-located inside it. `config/` holds only project wiring (settings, root URLs,
+> NinjaAPI instance). New features get their own folder the same way.
 
 ### File-by-file responsibilities
 
@@ -123,13 +151,24 @@ backend/
 - **`backend/pyproject.toml`** — project name `backend`, version `0.1.0`, description
   `"Add your description here"` (placeholder, still untouched), readme `README.md`,
   author `SplinterSword <sparshj2003@gmail.com>`, `requires-python = ">=3.12"`,
-  dependency `django>=6.1.4`, console script `backend = "backend:main"`, build backend
-  `uv_build>=0.12.2,<0.13.0`.
+  dependencies `django>=6.1.4`, `django-ninja`, `django-cors-headers`,
+  `django-environ`, `requests`, console script `backend = "backend:main"`, build
+  backend `uv_build>=0.12.2,<0.13.0`.
 - **`backend/uv.lock`** — committed lockfile; regenerate with `uv lock` when dependencies
   change. Do not hand-edit.
 - **`backend/.python-version`** — `3.12`; used by uv/pyenv to pick the interpreter.
-- **`backend/README.md`** — empty; a good place to document setup once the project
-  stabilizes.
+- **`backend/README.md`** — setup, env vars, API contract summary, test commands.
+- **`backend/.env`** — local secrets (gitignored). Currently holds
+  `GRAPHHOPPER_API_KEY` and `GRAPHHOPPER_PROFILE=car` (see §10 risk 10). Note:
+  django-environ rejects lines with spaces around `=` ("Invalid line" warning) —
+  write `KEY=value` with no spaces.
+- **`backend/.env.example`** — committed template listing every env var.
+- **`backend/config/api.py`** — `NinjaAPI` instance; registers exception handlers
+  (`LocationNotFound`→400, `UpstreamError`→502, Ninja `ValidationError`→400
+  normalized from 422) and mounts the routing router.
+- **`backend/routing/`** — see the file map in §3. `services/plan.py::plan_trip`
+  is the orchestration entry point; `clients/graphhopper.py` is the only
+  external-API code.
 - **`backend/config/__init__.py`** — empty marker.
 - **`backend/config/asgi.py`** — sets `DJANGO_SETTINGS_MODULE` and exposes
   `application = get_asgi_application()`. Standard generated file.
@@ -172,10 +211,18 @@ python manage.py runserver
 
 Notes:
 
-- The first `runserver` will warn about **unapplied migrations** because no `db.sqlite3`
-  exists yet — run `uv run python manage.py migrate` first.
-- `runserver` binds to `127.0.0.1:8000` by default. The frontend (Vite) typically runs on
-  `5173`; cross-origin requests will be blocked until CORS is configured (see §11).
+- Copy `.env.example` to `.env` and set at least `GRAPHHOPPER_API_KEY` (no spaces
+  around `=`). Without it the API returns 502 "not configured". All other vars have
+  dev-friendly defaults in `settings.py`.
+- `uv run python manage.py migrate` was already run once locally (creates
+  `db.sqlite3` for admin/auth tables; the `routing` app has no models).
+- `runserver` binds to `127.0.0.1:8000` by default. CORS allows the Vite origin
+  (`http://localhost:5173` by default; override with `CORS_ALLOWED_ORIGINS`).
+- Tests: `uv run python manage.py test routing` (15 tests, no network — the
+  GraphHopper client is mocked/faked).
+- Frontend integration: run the frontend with
+  `VITE_API_URL=http://127.0.0.1:8000 bun run dev` (mock mode is the default);
+  verified end-to-end (real Chicago→Dallas routes render in the UI).
 - `admin/` is available at `http://127.0.0.1:8000/admin/`; create a superuser with
   `createsuperuser`.
 - The `backend` console script (`backend = "backend:main"`) only prints
@@ -190,11 +237,13 @@ Notes:
 
 | Setting | Current value | Implication / notes |
 | --- | --- | --- |
-| `SECRET_KEY` | `'django-insecure-xpd9x73&rxi#y*haqshh(s!*lopn1rzk9e=h%j-9c1vqcw31s3'` | Hardcoded, insecure, committed. Must be replaced with an environment variable before any production use. |
-| `DEBUG` | `True` | Development only. Must be `False` in production. |
-| `ALLOWED_HOSTS` | `[]` | With `DEBUG=True` Django permits localhost; any other host (or `DEBUG=False`) will 400 until hosts are added. |
-| `INSTALLED_APPS` | Only defaults: `django.contrib.admin`, `auth`, `contenttypes`, `sessions`, `messages`, `staticfiles` | **No custom apps registered.** Any new app must be added here. |
-| `MIDDLEWARE` | Default stack: `SecurityMiddleware`, `SessionMiddleware`, `CommonMiddleware`, `CsrfViewMiddleware`, `AuthenticationMiddleware`, `MessageMiddleware`, `XFrameOptionsMiddleware` | Stock; no CORS middleware present. |
+| `SECRET_KEY` | `env("DJANGO_SECRET_KEY", default="django-insecure-dev-only-...")` | Env-driven; dev-only fallback. Set `DJANGO_SECRET_KEY` in `.env` before any exposure. |
+| `DEBUG` | `env("DJANGO_DEBUG", default=True)` | Dev-friendly default `True`; set `False` in production. |
+| `ALLOWED_HOSTS` | `env("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])` | Env-driven list. |
+| `INSTALLED_APPS` | Defaults + `corsheaders`, `routing` | The `routing` feature app is registered here. |
+| `MIDDLEWARE` | `CorsMiddleware` first, then the default stack | CORS must be first so preflight works. |
+| `CORS_ALLOWED_ORIGINS` | `env(..., default=["http://localhost:5173", "http://127.0.0.1:5173"])` | Vite dev origin(s); add ports/hosts as needed. |
+| `GRAPHHOPPER_*` | `API_KEY` (env, default `""`), `BASE_URL` (default `https://graphhopper.com/api/1`), `PROFILE` (default `truck`) | Current local `.env` sets `PROFILE=car` — see §10 risk 10. |
 | `ROOT_URLCONF` | `'config.urls'` | Root URLconf is `config/urls.py`. |
 | `TEMPLATES` | DjangoTemplates backend, `DIRS: []`, `APP_DIRS: True`, context processors: `request`, `auth`, `messages` | No global template directory configured. |
 | `WSGI_APPLICATION` | `'config.wsgi.application'` | Standard. |
@@ -207,10 +256,11 @@ Notes:
 | `STATIC_URL` | `'static/'` | Note: no leading slash (Django-generated default for this version). |
 | `MAILERS` | `{'default': {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}}` | Generated block (Django 6.1 uses `MAILERS`-style email config here). Emails print to console in development — no real delivery. |
 
-**Settings file provenance:** generated by `django-admin startproject` with Django 6.1.4;
-aside from the `MAILERS` block it is unmodified stock output. There is **no**
-`settings/` package split, no environment-specific settings modules, and no reading of
-environment variables anywhere in the backend.
+**Settings file provenance:** originally `django-admin startproject` output (Django
+6.1.4), now env-driven via django-environ reading `backend/.env` (process env wins
+over `.env` values). No `settings/` package split. Env vars: `DJANGO_SECRET_KEY`,
+`DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `GRAPHHOPPER_API_KEY`,
+`GRAPHHOPPER_BASE_URL`, `GRAPHHOPPER_PROFILE` (see `.env.example`).
 
 ---
 
@@ -226,7 +276,13 @@ description = "Add your description here"
 readme = "README.md"
 authors = [{ name = "SplinterSword", email = "sparshj2003@gmail.com" }]
 requires-python = ">=3.12"
-dependencies = ["django>=6.1.4"]
+dependencies = [
+    "django>=6.1.4",
+    "django-cors-headers",
+    "django-environ",
+    "django-ninja",
+    "requests",
+]
 
 [project.scripts]
 backend = "backend:main"
@@ -236,14 +292,13 @@ requires = ["uv_build>=0.12.2,<0.13.0"]
 build-backend = "uv_build"
 ```
 
-**Not installed (commonly needed next — INFERRED / NOT YET IMPLEMENTED):**
+**Installed and used:** Django Ninja (API), django-cors-headers, django-environ,
+requests. **Not installed (NOT YET IMPLEMENTED):**
 
-- `djangorestframework` or `django-ninja` — for a JSON API.
-- `django-cors-headers` — to let the Vite frontend call the API cross-origin.
-- `django-environ` / `python-dotenv` — for env-based secrets and config.
-- A production DB driver (e.g. `psycopg[binary]`) — currently SQLite only.
-- `pytest` / `pytest-django` or use of Django's built-in `TestCase` — no tests exist.
+- A production DB driver (e.g. `psycopg[binary]`) — SQLite only; no models exist yet.
+- `pytest` — tests use Django's built-in `TestCase`.
 - `ruff` / `black` / `mypy` — no linting or type checking configured.
+- An app server (gunicorn/uvicorn) for deployment.
 
 Always run `uv add <pkg>` (then commit the updated `pyproject.toml` and `uv.lock`) rather
 than editing dependency files by hand.
@@ -252,39 +307,45 @@ than editing dependency files by hand.
 
 ## 7. URLs / API Surface
 
-`backend/config/urls.py` currently contains only:
+`backend/config/urls.py` mounts the Ninja API at `/api/` and keeps the admin:
 
 ```python
-from django.contrib import admin
-from django.urls import path
-
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path("api/", api.urls),          # config/api.py NinjaAPI instance
+    path("admin/", admin.site.urls),
 ]
 ```
 
-- **No application routes**, no `include()` calls, no health check, no API endpoints, no
-  root path.
-- There is no `api/` package, no views, no serializers, and no URL names beyond Django's
-  admin.
-- When adding endpoints, register them in this file (or in an app-level `urls.py` pulled
-  in with `include()`), and add the app to `INSTALLED_APPS` first.
+**Endpoints (all under `/api/`):**
+
+| Method & path | Purpose | Errors |
+| --- | --- | --- |
+| `POST /api/routes` | Geocode origin/destination (GraphHopper), return up to 3 alternative routes in the locked `RouteResponse` shape. Weather fields empty in slice 1. | 400 unknown place / invalid input (`{"detail": ...}`), 502 upstream failure |
+
+- Request: `{"origin", "destination", "departure_at" (ISO-8601, tz-aware), "load_weight_lb" (>0)}`.
+- Response: `request_id` (UUID4), `origin`/`destination` waypoints, echoed
+  `departure_at`/`load_weight_lb`, `recommended_route_id` (fastest route in slice 1),
+  `routes[]` (`id` route-a/b/c, `label`, `summary{distance_mi, duration_min,
+  average_risk, risk_miles}`, `geometry` [lng,lat], `sampling{"10":[],"25":[],"50":[]}`),
+  `forecast{"cells":[]}`. Full schemas in `routing/schemas.py`.
+- OpenAPI docs are auto-served by Ninja at `/api/docs`.
+- Ninja views are CSRF-exempt, so the SPA can POST cross-origin without a token
+  (verified). Validation errors are normalized to 400 in `config/api.py`.
+- Upstream failures (bad key, GraphHopper 4xx/5xx, timeouts, malformed payloads)
+  map to 502 via `UpstreamError`; geocode misses map to 400 via `LocationNotFound`.
 
 ---
 
 ## 8. Database & Migrations State
 
-- Engine: SQLite; path `backend/db.sqlite3` (i.e. `BASE_DIR / "db.sqlite3"`).
-- **No `db.sqlite3` file exists yet** in the working tree, and **no migrations have been
-  created or applied** (no app migration directories exist).
-- Only Django's built-in apps have migration history to apply. Run:
-  `uv run python manage.py migrate` before `runserver` to avoid warnings and to create the
-  admin/auth tables.
-- When you add the first custom app with models: `uv run python manage.py makemigrations
-  <app>` then `migrate`, and commit the generated migration files.
-- The root `.gitignore` is minimal (contains only `opencode.json`). Consider adding
-  `db.sqlite3`, `__pycache__/`, `*.py[cod]`, `backend/.venv/`, etc. before committing a
-  database file — raise this with the user rather than silently committing artifacts.
+- Engine: SQLite; path `backend/db.sqlite3` (i.e. `BASE_DIR / "db.sqlite3"`). The file
+  exists locally (migrated once) and is gitignored via `backend/.gitignore`.
+- The `routing` app is **stateless by design**: `models.py` is empty and no migrations
+  are needed (`makemigrations --check` reports no changes). Only Django's built-in apps
+  have migration history. Run `uv run python manage.py migrate` on a fresh checkout.
+- If a future slice adds models: `makemigrations <app>`, `migrate`, commit migrations.
+- `backend/.gitignore` ignores `.env`, `.venv/`, `__pycache__/`, `*.py[cod]`,
+  `db.sqlite3`. Never commit any of those.
 
 ---
 
@@ -314,24 +375,39 @@ This is easy to trip over — read carefully.
 
 ## 10. Conventions, Gotchas & Risks
 
-1. **Security:** `SECRET_KEY` is hardcoded and committed; `DEBUG=True`; `ALLOWED_HOSTS=[]`.
-   Fix all three before deployment.
-2. **No CORS:** the frontend (Vite, likely `http://localhost:5173`) cannot call the Django
-   dev server cross-origin until `django-cors-headers` (or equivalent) is added and
-   configured in `INSTALLED_APPS`, `MIDDLEWARE`, and settings.
-3. **CSRF:** `CsrfViewMiddleware` is active. API design must account for CSRF (exempt
-   endpoints or use tokens) once POST/PUT endpoints exist.
+1. **Security (production):** settings are env-driven now, but defaults are
+   development-friendly (`DEBUG=True`, dev `SECRET_KEY` fallback, localhost hosts).
+   Set real values in `.env` before any deployment.
+2. **CORS:** enabled for `http://localhost:5173` / `127.0.0.1:5173` by default. A Vite
+   server on another port (e.g. 5174) is blocked (`ERR_FAILED` in the browser) until
+   its origin is added to `CORS_ALLOWED_ORIGINS`.
+3. **CSRF:** resolved — Django Ninja views are CSRF-exempt, so the SPA POSTs without a
+   token (covered by `test_success_without_csrf_token`).
 4. **Email:** `MAILERS` console backend means outgoing mail is printed to stdout, not
    delivered.
 5. **Static files:** only `STATIC_URL='static/'` is set; no `STATIC_ROOT`, no
    `collectstatic` configuration for production.
-6. **Empty documentation:** `backend/README.md` is empty; `pyproject.toml` description is
-   still the placeholder `"Add your description here"`.
-7. **Git hygiene:** minimal root `.gitignore`; be careful not to commit `.venv`,
-   `db.sqlite3`, or `__pycache__`.
-8. **No tests / CI:** nothing enforces correctness; add tests as features land.
+6. **Documentation:** `backend/README.md` now documents setup/API; `pyproject.toml`
+   description is still the placeholder `"Add your description here"`.
+7. **Git hygiene:** `backend/.gitignore` covers `.env`, `.venv/`, `db.sqlite3`,
+   `__pycache__/`. The PDF at repo root is untracked.
+8. **Tests / CI:** 15 Django tests exist (`routing/tests/`); no CI yet.
 9. **Django 6.1** is a very new/rolling version — when consulting docs, verify against the
    installed version (`uv run python -c "import django; print(django.get_version())"`).
+   Django Ninja 1.8.0 is compatible (verified via `manage.py check` + tests).
+10. **GraphHopper profile availability (important):** the current API key's plan only
+    allows profiles `car`, `bike`, `foot` — `truck` returns HTTP 400
+    ("the profile parameter can only be one of [car, bike, foot] but was truck").
+    The local `.env` therefore sets `GRAPHHOPPER_PROFILE=car`; the code/.env.example
+    default is `truck` for when a plan with the truck profile is available. Free plan
+    is also limited to 500 credits/day. Remove the `GRAPHHOPPER_PROFILE` line (or set
+    it to `truck`) once upgraded.
+11. **GraphHopper alternatives:** `algorithm=alternative_route` with
+    `alternative_route.max_paths=3` (no `ch.disable`) returned 3 routes in live tests
+    for both `car` and `truck` profiles (Chicago→Dallas). Geometries are full-detail
+    (thousands of points); consider simplification in the weather/UI-performance slice.
+12. **`.env` syntax:** django-environ rejects lines with spaces around `=`
+    ("Invalid line" warning at startup) — always write `KEY=value`.
 
 ---
 
@@ -345,10 +421,11 @@ dependencies for backend integration:
 - `@chakra-ui/react`, `@emotion/react`, `next-themes`, `tailwindcss` — UI/styling.
 - Scripts: `dev` (vite), `build` (`tsc -b && vite build`), `lint`, `preview`.
 
-Implication: when the backend gains an API, it should serve JSON (DRF/Ninja) at stable
-paths, enable CORS for the Vite origin, and the frontend can consume it with
-`axios` + `react-query`. No API contract exists yet — define one with the user before
-implementing endpoints.
+**Status:** the backend endpoint exists (`POST /api/routes`, Django Ninja) and matches
+the locked contract in `frontend/src/features/routing/types.ts`. Verified end-to-end:
+frontend with `VITE_API_URL=http://127.0.0.1:8000` renders real GraphHopper routes
+(weather panels show zero checkpoints until the weather slice lands). Mock mode
+remains the frontend default when `VITE_API_URL` is unset.
 
 ---
 
@@ -358,10 +435,13 @@ implementing endpoints.
   - `f4ff9b9` — `setup(frontend): chakra ui`
   - `dba5c0a` — `setup: initial setup of the project done` (backend scaffold added here)
   - `7cb2ae7` — `Initial commit`
-- Tracked backend files: `.python-version`, `README.md`, `config/{__init__,asgi,settings,urls,wsgi}.py`, `manage.py`, `pyproject.toml`, `src/backend/__init__.py`, `uv.lock`.
-- At the time of authoring, the only untracked root file was `fs-assessment-spotter.pdf`.
+- Tracked backend files now also include `config/api.py`, `backend/.env.example`,
+  `backend/.gitignore`, and the whole `routing/` feature app.
+- `fs-assessment-spotter.pdf` is untracked at the repo root; `backend/.env` is
+  untracked and gitignored.
 - `.gitignore` (root) ignores only `opencode.json`; `frontend/.gitignore` ignores
-  `node_modules`.
+  `node_modules` (+ build artifacts); `backend/.gitignore` ignores `.env`, `.venv/`,
+  `db.sqlite3`, `__pycache__/`, `*.py[cod]`.
 
 ---
 
@@ -369,12 +449,11 @@ implementing endpoints.
 
 - [ ] Re-read this document and `backend/rules.md`; confirm nothing has drifted (run `git status`, open `settings.py`).
 - [ ] Follow the rules: **YAGNI** (no speculative work), **feature-module structure** (co-locate everything for a feature), and **reuse existing components/helpers** before creating new ones.
-- [ ] Clarify with the user what the backend must actually do (the PDF spec may define this).
-- [ ] Move secrets/`DEBUG`/`ALLOWED_HOSTS` to environment variables before exposing the app.
-- [ ] Add `django-cors-headers` if/when the frontend calls the API.
-- [ ] Create a Django app (`uv run python manage.py startapp <name>`), add it to
-      `INSTALLED_APPS`, then add models/urls.
-- [ ] Define the API contract with the frontend side before writing endpoints.
+- [x] Clarify scope with the user (PDF spec: geocoding+routing slice first, weather later).
+- [x] Move secrets/`DEBUG`/`ALLOWED_HOSTS` to environment variables (dev defaults remain).
+- [x] `django-cors-headers` added and configured for the Vite origin.
+- [x] `routing` app created with schemas/API/clients/services/tests co-located.
+- [x] API contract defined with the frontend (`frontend/.../types.ts`) before implementing.
 - [ ] Run `makemigrations` + `migrate` after model changes; commit migration files.
 - [ ] Add tests for new behavior; run `uv run python manage.py test`.
 - [ ] Update `backend/README.md` and this skill file whenever anything is added, removed, or changed (living documentation) — do this in the same change.
