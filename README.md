@@ -28,13 +28,34 @@ For architecture, algorithms, the API contract and deployment details, see
 
 ## Technologies
 
-**Frontend** (`frontend/`): React 19, TypeScript 6, Vite 8, Chakra UI 3,
-Tailwind CSS 4, TanStack Query 5, MapLibre GL, Framer Motion, Bun.
+### Frontend (`frontend/`)
 
-**Backend** (`backend/`): Python 3.12, Django 6.1, Django Ninja,
-django-environ, django-cors-headers, requests, uv, SQLite (stateless API).
+| Technology | Why it's used |
+| --- | --- |
+| React 19 | Component model for the single-screen planner UI |
+| TypeScript 6 | Static typing; mirrors the locked API contract types |
+| Vite 8 | Fast dev server and production build |
+| Chakra UI 3 | Accessible UI primitives plus the navy/teal theme tokens |
+| Tailwind CSS 4 | Global utility styles |
+| TanStack Query 5 | Caching/state for route search and geocode suggestions |
+| MapLibre GL 6 | Route lines, risk checkpoints and the forecast heatmap |
+| Framer Motion | Floating-panel and toggle animations |
+| Bun | Package manager, lockfile and script runner |
 
-**External APIs:** GraphHopper (geocoding + routing), Open-Meteo (weather).
+### Backend (`backend/`)
+
+| Technology | Why it's used |
+| --- | --- |
+| Python 3.12 | Runtime |
+| Django 6.1 | Web framework, settings, URL routing, admin |
+| Django Ninja 1.8 | Typed JSON API with Pydantic validation |
+| django-environ | Environment-driven settings from `.env` |
+| django-cors-headers | Lets the Vercel/Vite origin call the API |
+| requests | HTTP calls to the routing and weather APIs |
+| uv | Dependency management and locked installs |
+| SQLite | Django's default DB; the API is stateless (no app models) |
+| GraphHopper API | Geocoding and routing: resolves origin/destination, then returns up to 3 route options in one request (the fastest route plus alternatives), each with full geometry, distance and travel time for comparison |
+| Open-Meteo API | Hourly wind/rain/snow at checkpoint coordinates |
 
 ## Getting started
 
@@ -57,6 +78,66 @@ bun run dev                  # http://localhost:5173
 ```
 
 `frontend/.env.development` points the SPA at `http://127.0.0.1:8000`.
+
+## Project structure
+
+### Backend
+
+```
+backend/
+├── Dockerfile                 # production image (gunicorn)
+├── .env.example               # required environment variables
+├── manage.py
+├── pyproject.toml / uv.lock
+├── config/                    # Django project wiring
+│   ├── api.py                 # NinjaAPI instance + error handlers
+│   ├── settings.py
+│   ├── urls.py
+│   └── asgi.py / wsgi.py
+├── routing/                   # the routing feature app
+│   ├── api.py                 # POST /routes, GET /geocode
+│   ├── schemas.py             # request/response contract
+│   ├── clients/               # external APIs
+│   │   ├── errors.py
+│   │   ├── graphhopper.py     # geocoding + directions
+│   │   └── open_meteo.py      # hourly weather
+│   ├── services/              # domain logic
+│   │   ├── plan.py            # orchestration
+│   │   ├── sampling.py        # 10/25/50-mi checkpoints + ETAs
+│   │   ├── risk.py            # PDF thresholds + load rules
+│   │   ├── summary.py         # risk miles / average risk
+│   │   ├── recommendation.py  # route ranking
+│   │   └── forecast.py        # 0-48 h corridor grid
+│   ├── tests/                 # 103 unit/contract tests
+│   └── models.py              # empty: stateless API
+└── src/backend/               # uv package stub (not used by Django)
+```
+
+### Frontend
+
+```
+frontend/
+├── .env.development           # VITE_API_URL for local dev
+├── index.html
+├── package.json / bun.lock
+├── vite.config.ts
+├── public/                    # favicon, icons
+└── src/
+    ├── main.tsx / App.tsx
+    ├── components/ui/         # shared Chakra primitives
+    ├── config/                # app constants + theme
+    ├── layouts/               # AppLayout (header + map stage)
+    ├── routes/                # router table
+    ├── types/  utils/         # shared types/helpers
+    └── features/routing/      # the routing feature
+        ├── types.ts           # locked API contract types
+        ├── api/               # axios client + query hooks
+        ├── hooks/             # debounce, geocode suggestions
+        ├── state/             # last request/response context
+        ├── utils/             # risk colors, formatting
+        └── components/        # search bar, autocomplete, map,
+                               # route cards, checkpoints, forecast slider
+```
 
 ## Tests and checks
 
