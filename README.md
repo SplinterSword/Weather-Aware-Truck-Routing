@@ -53,7 +53,6 @@ For architecture, algorithms, the API contract and deployment details, see
 | django-cors-headers | Lets the Vercel/Vite origin call the API |
 | requests | HTTP calls to the routing and weather APIs |
 | uv | Dependency management and locked installs |
-| SQLite | Django's default DB; the API is stateless (no app models) |
 | GraphHopper API | Geocoding and routing: resolves origin/destination, then returns up to 3 route options in one request (the fastest route plus alternatives), each with full geometry, distance and travel time for comparison |
 | Open-Meteo API | Hourly wind/rain/snow at checkpoint coordinates |
 
