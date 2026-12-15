@@ -12,7 +12,7 @@ For architecture, algorithms, the API contract and deployment details, see
 ## Links
 
 - **Live app:** https://weather-aware-truck-routing-phi-five.vercel.app/
-- **Loom walkthrough:** _coming soon_
+- **Loom walkthrough:** https://www.loom.com/share/b4cf1cd8fb204dd68197f27359424f45
 
 ## Features
 
