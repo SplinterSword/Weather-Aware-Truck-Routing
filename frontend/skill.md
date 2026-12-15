@@ -47,9 +47,12 @@ section is only a summary. In short:
   - Route cards, recommendation banner, sampling-interval toggle, checkpoint list, MapLibre
     map with 3 route lines, risk-colored checkpoints, waypoints and a forecast heatmap
     filtered by an hour slider (shown as floating panels once results exist).
-- **Relationship to backend:** the API contract is **locked and approved by the user** (§8),
-  but the Django backend has no endpoints yet. Until `VITE_API_URL` is set, the frontend
-  uses deterministic fixtures. No CORS/proxy is configured. Backend work is out of scope.
+- **Relationship to backend:** the API contract is **locked and approved by the user** (§8).
+  The Django backend now implements `POST /api/routes` (slice 1: GraphHopper geocoding +
+  up to 3 real routes; weather fields empty, recommendation = fastest). CORS is enabled
+  for the Vite origin. `bun run dev` uses the backend by default via the committed
+  `frontend/.env.development`; mock fixtures remain the fallback when `VITE_API_URL`
+  is unset (e.g. production builds). Verified end-to-end against the live backend.
 
 ---
 
@@ -243,14 +246,19 @@ frontend/
 cd frontend
 
 bun install          # sync deps from bun.lock
-bun run dev          # http://localhost:5173/ (mock mode by default)
+bun run dev          # http://localhost:5173/ (real backend via .env.development)
 bun run build        # tsc -b && vite build → dist/
 bun run preview      # serve the production build
 bun run lint         # eslint .
 ```
 
-- **Mock mode:** `VITE_API_URL` unset (default) ⇒ no backend needed. Set
-  `VITE_API_URL=http://127.0.0.1:8000` to call the real Django API at `/api/routes`.
+- **Backend in dev:** `frontend/.env.development` (committed) sets
+  `VITE_API_URL=http://127.0.0.1:8000`, so `bun run dev` calls the real Django API at
+  `/api/routes` (CORS allows `http://localhost:5173`). Restart the dev server after
+  changing env files. **Mock mode** (deterministic fixtures, no backend needed) still
+  applies when `VITE_API_URL` is unset — e.g. production builds without the env var.
+  Note: an already-running dev server started before `.env.development` existed keeps
+  mock mode until restarted.
 - Vite dev server defaults to port 5173. No dev proxy is configured.
 - `bun run build` type-checks first; strict TS errors fail the build.
 - `bun run lint` currently passes (after the Chakra snippet split).
@@ -287,6 +295,11 @@ bun run lint         # eslint .
 
 - Risk colors: low `#22c55e`, moderate `#eab308`, high `#f97316`, severe `#ef4444`,
   no-travel `#7f1d1d` (`features/routing/utils/format.ts`).
+- Route colors (by route index, `ROUTE_COLORS`/`routeColor()` in the same file):
+  teal `#2bb8ad`, blue `#4f8ff7`, violet `#a78bfa` — deliberately outside the risk
+  palette. Route cards show a matching dot. In `RouteMap`, features are sorted
+  unselected → recommended → selected so the active route draws last (on top);
+  selected opacity 1, others 0.45.
 - All three sampling intervals are generated together; buttons toggle which checkpoint set
   is shown on the map and in the list. A small table shows checkpoint counts for all three.
 - The heatmap uses MapLibre's `heatmap` layer with `heatmap-weight: ['get','intensity']` and a
@@ -395,9 +408,10 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
 
 - Coordinates are `[lng, lat]` (GeoJSON order). `risk` ∈ `low|moderate|high|severe|no_travel`.
   `intensity` is 0–1 and drives the heatmap. Hours are 0–48 via `forecast.cells`.
-- **Backend integration steps when ready:** implement this endpoint in Django, enable CORS
-  for `http://localhost:5173` (or add a Vite proxy), then set `VITE_API_URL`. Remove/ignore
-  `mock.ts` only when the live endpoint is stable.
+- **Backend status:** implemented in Django Ninja (`backend/routing/`, slice 1:
+  geocoding + 3 routes, weather fields empty). CORS allows `http://localhost:5173`.
+  `frontend/.env.development` sets `VITE_API_URL=http://127.0.0.1:8000` for dev;
+  keep `mock.ts` as the fallback until the weather slices land and the endpoint is stable.
 
 ---
 
@@ -428,7 +442,8 @@ Response (abridged; full shapes in `src/features/routing/types.ts`):
   miles → lowest average risk → shortest time); map display of routes/checkpoints/risks/ETAs;
   and a corridor weather heatmap with a 0–48 hour forecast slider.
 - Evaluation in the PDF: 40% routes/weather/risk/recommendation logic, 40% UI/map/heatmap,
-  15% code quality, 5% docs/walkthrough. Backend logic and hosted app/Loom are not implemented.
+  15% code quality, 5% docs/walkthrough. Backend slice 1 (geocoding + routing) is
+  implemented and verified; weather/risk slices, hosted app and Loom are not yet done.
 - Git history (most recent first): `f4ff9b9` (frontend scaffold), `dba5c0a` (backend scaffold),
   `7cb2ae7` (initial commit).
 - Root `.gitignore` ignores only `opencode.json`; `frontend/.gitignore` ignores `node_modules`,

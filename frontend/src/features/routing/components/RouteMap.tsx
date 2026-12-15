@@ -23,7 +23,7 @@ import { useColorMode } from '@/components/ui/use-color-mode'
 import { MAP_STYLES } from '@/config/app'
 import type { Bounds } from '@/types/geo'
 import type { Checkpoint, RouteOption } from '../types'
-import { formatEta, RISK_COLORS, RISK_LABELS } from '../utils/format'
+import { formatEta, routeColor, RISK_COLORS, RISK_LABELS } from '../utils/format'
 import type { MapLayerVisibility } from './MapLayerControl'
 
 const routeCasingStyle: LineLayerSpecification = {
@@ -33,8 +33,8 @@ const routeCasingStyle: LineLayerSpecification = {
   layout: { 'line-join': 'round', 'line-cap': 'round' },
   paint: {
     'line-color': ['case', ['get', 'selected'], '#072b33', '#33515a'],
-    'line-width': ['case', ['get', 'recommended'], 10, 6],
-    'line-opacity': ['case', ['get', 'selected'], 0.85, 0.5],
+    'line-width': ['case', ['get', 'recommended'], 10, ['case', ['get', 'selected'], 8, 6]],
+    'line-opacity': ['case', ['get', 'selected'], 0.85, 0.45],
   },
 }
 
@@ -45,8 +45,8 @@ const routeLineStyle: LineLayerSpecification = {
   layout: { 'line-join': 'round', 'line-cap': 'round' },
   paint: {
     'line-color': ['get', 'color'],
-    'line-width': ['case', ['get', 'recommended'], 6, 3],
-    'line-opacity': ['case', ['get', 'selected'], 1, 0.5],
+    'line-width': ['case', ['get', 'recommended'], 6, ['case', ['get', 'selected'], 5, 3]],
+    'line-opacity': ['case', ['get', 'selected'], 1, 0.45],
   },
 }
 
@@ -218,22 +218,28 @@ export function RouteMap({
     [isDark],
   )
 
-  const routesData = useMemo<FeatureCollection<LineString>>(
-    () => ({
-      type: 'FeatureCollection',
-      features: routes.map<Feature<LineString>>((route) => ({
+  const routesData = useMemo<FeatureCollection<LineString>>(() => {
+    const features = routes
+      .map<Feature<LineString>>((route, index) => ({
         type: 'Feature',
         properties: {
           label: route.label,
-          color: route.id === selectedRouteId ? '#2bb8ad' : '#8fa3ad',
+          color: routeColor(index),
           recommended: route.id === recommendedRouteId,
           selected: route.id === selectedRouteId,
         },
         geometry: { type: 'LineString', coordinates: route.geometry },
-      })),
-    }),
-    [routes, selectedRouteId, recommendedRouteId],
-  )
+      }))
+      // MapLibre draws features in source order: unselected first, then
+      // recommended, then selected last so the active route is never hidden
+      // under another route's line where they overlap.
+      .sort((a, b) => {
+        const rank = (feature: Feature<LineString>) =>
+          feature.properties?.selected ? 2 : feature.properties?.recommended ? 1 : 0
+        return rank(a) - rank(b)
+      })
+    return { type: 'FeatureCollection', features }
+  }, [routes, selectedRouteId, recommendedRouteId])
 
   const checkpointsData = useMemo<FeatureCollection<Point>>(
     () => ({

@@ -1,15 +1,17 @@
 import { Badge, Box, Flex, HStack, Text } from '@chakra-ui/react'
 import type { RouteOption } from '../types'
-import { formatDuration, RISK_COLORS, RISK_LABELS } from '../utils/format'
+import { formatDuration, routeColor, RISK_COLORS, RISK_LABELS } from '../utils/format'
 
 interface RouteCardProps {
   route: RouteOption
+  /** Position in the routes list; determines the map line color. */
+  index: number
   recommended: boolean
   selected: boolean
   onSelect: () => void
 }
 
-export function RouteCard({ route, recommended, selected, onSelect }: RouteCardProps) {
+export function RouteCard({ route, index, recommended, selected, onSelect }: RouteCardProps) {
   const concerns = (['no_travel', 'severe', 'high'] as const).filter(
     (level) => route.summary.risk_miles[level] > 0,
   )
@@ -29,7 +31,15 @@ export function RouteCard({ route, recommended, selected, onSelect }: RouteCardP
       _hover={{ borderColor: 'blue.solid' }}
     >
       <Flex justify="space-between" align="center" gap="2">
-        <Text fontWeight="semibold">{route.label}</Text>
+        <Flex align="center" gap="2">
+          <Box
+            boxSize="2.5"
+            borderRadius="full"
+            flexShrink="0"
+            style={{ backgroundColor: routeColor(index) }}
+          />
+          <Text fontWeight="semibold">{route.label}</Text>
+        </Flex>
         {recommended && <Badge colorPalette="brand">Recommended</Badge>}
       </Flex>
       <Text fontSize="sm" color="fg.muted" mt="1">

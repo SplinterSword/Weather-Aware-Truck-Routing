@@ -191,10 +191,11 @@ export function TripPlannerPage() {
               </Text>
 
               <Flex direction="column" gap="2">
-                {response.routes.map((route) => (
+                {response.routes.map((route, index) => (
                   <RouteCard
                     key={route.id}
                     route={route}
+                    index={index}
                     recommended={route.id === response.recommended_route_id}
                     selected={route.id === activeRouteId}
                     onSelect={() => setSelectedRouteId(route.id)}

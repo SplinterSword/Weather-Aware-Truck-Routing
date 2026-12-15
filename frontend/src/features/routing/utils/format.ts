@@ -8,6 +8,16 @@ export const RISK_COLORS: Record<RiskLevel, string> = {
   no_travel: '#7f1d1d',
 }
 
+/**
+ * Route line colors by route index. Deliberately avoids the risk palette
+ * (green/amber/orange/red) so routes stay unambiguous next to checkpoints.
+ */
+export const ROUTE_COLORS = ['#2bb8ad', '#4f8ff7', '#a78bfa'] as const
+
+export function routeColor(index: number): string {
+  return ROUTE_COLORS[(index + ROUTE_COLORS.length) % ROUTE_COLORS.length]
+}
+
 export const RISK_LABELS: Record<RiskLevel, string> = {
   low: 'Low',
   moderate: 'Moderate',
